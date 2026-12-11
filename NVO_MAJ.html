@@ -1,0 +1,2348 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestion Scolaire - Base de Données Élèves</title>
+    <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: #f0f4f8; color: #1e293b; min-height: 100vh; line-height: 1.5;
+        }
+        input, select, button, textarea { font-family: inherit; font-size: 0.875rem; }
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+        input[type="number"] { -moz-appearance: textfield; }
+        .hidden { display: none !important; }
+
+        /* Auth screen */
+        .auth-screen {
+            position: fixed; inset: 0; background: linear-gradient(135deg, #1e3a8a 0%, #312e81 100%);
+            z-index: 100; display: flex; align-items: center; justify-content: center; padding: 1rem;
+        }
+        .auth-card {
+            background: #fff; border-radius: 1.25rem; padding: 2rem; max-width: 26rem; width: 100%;
+            box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.4); display: flex; flex-direction: column; gap: 1.25rem;
+        }
+        .auth-logo {
+            width: 4rem; height: 4rem; background: #eef2ff; color: #4f46e5; border-radius: 1rem;
+            display: flex; align-items: center; justify-content: center; font-size: 1.75rem; margin: 0 auto;
+        }
+        .form-group { display: flex; flex-direction: column; gap: 0.25rem; }
+        .form-group label {
+            font-size: 0.75rem; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.025em;
+        }
+        .form-group input, .form-group select, .form-group textarea {
+            background: #f8fafc; border: 1px solid #e2e8f0; color: #334155;
+            border-radius: 0.625rem; padding: 0.625rem 0.75rem; outline: none; transition: all 0.2s;
+        }
+        .form-group input:focus, .form-group select:focus, .form-group textarea:focus {
+            border-color: #4f46e5; box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
+        }
+        .btn-primary {
+            background: #4f46e5; color: #fff; border: none; padding: 0.75rem 1rem;
+            border-radius: 0.625rem; cursor: pointer; font-weight: 600; font-size: 0.875rem;
+            transition: all 0.2s; display: flex; align-items: center; justify-content: center; gap: 0.5rem;
+        }
+        .btn-primary:hover { background: #4338ca; }
+        .btn-primary:disabled { background: #cbd5e1; cursor: not-allowed; }
+        .btn-secondary {
+            background: #fff; color: #334155; border: 1px solid #cbd5e1; padding: 0.625rem 1rem;
+            border-radius: 0.625rem; cursor: pointer; font-weight: 500; font-size: 0.875rem;
+            transition: all 0.2s; display: flex; align-items: center; justify-content: center; gap: 0.5rem;
+        }
+        .btn-secondary:hover { background: #f8fafc; }
+        .btn-secondary:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-success {
+            background: #10b981; color: #fff; border: none; padding: 0.625rem 1rem;
+            border-radius: 0.625rem; cursor: pointer; font-weight: 600; font-size: 0.875rem;
+            transition: all 0.2s; display: flex; align-items: center; justify-content: center; gap: 0.5rem;
+        }
+        .btn-success:hover { background: #059669; }
+        .btn-success:disabled { background: #cbd5e1; cursor: not-allowed; }
+        .btn-danger {
+            background: #ef4444; color: #fff; border: none; padding: 0.625rem 1rem;
+            border-radius: 0.625rem; cursor: pointer; font-weight: 600; font-size: 0.875rem;
+            transition: all 0.2s; display: flex; align-items: center; justify-content: center; gap: 0.5rem;
+        }
+        .btn-danger:hover { background: #dc2626; }
+        .btn-icon {
+            border: none; cursor: pointer; padding: 0.375rem 0.5rem; border-radius: 0.5rem;
+            font-size: 0.75rem; transition: all 0.2s;
+        }
+        .btn-edit { background: #eef2ff; color: #4f46e5; }
+        .btn-edit:hover { background: #e0e7ff; }
+        .btn-delete { background: #fff1f2; color: #e11d48; }
+        .btn-delete:hover { background: #ffe4e6; }
+        .alert {
+            padding: 0.75rem 1rem; border-radius: 0.625rem; font-size: 0.8125rem;
+            display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+        }
+        .alert-error { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+        .alert-success { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+        .alert-info { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+        .alert-warning { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+
+        .app-header {
+            background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+            color: #fff; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+            position: sticky; top: 0; z-index: 30;
+        }
+        .app-header-inner {
+            max-width: 90rem; margin: 0 auto; padding: 0.875rem 1rem;
+            display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;
+        }
+        .app-logo { display: flex; align-items: center; gap: 0.75rem; }
+        .app-logo-icon {
+            background: rgba(255,255,255,0.15); padding: 0.5rem; border-radius: 0.625rem; font-size: 1.5rem;
+        }
+        .app-logo h1 { font-size: 1.125rem; font-weight: 700; }
+        .app-logo p { font-size: 0.7rem; color: #e0e7ff; }
+
+        .sync-badge {
+            display: inline-flex; align-items: center; gap: 0.375rem;
+            padding: 0.25rem 0.625rem; border-radius: 9999px;
+            font-size: 0.7rem; font-weight: 600;
+            background: rgba(255,255,255,0.15);
+            border: 1px solid rgba(255,255,255,0.25); color: #fff;
+        }
+        .sync-badge.synced { background: #10b981; border-color: #10b981; }
+        .sync-badge.pending { background: #f59e0b; border-color: #f59e0b; color: #1e293b; }
+        .sync-badge.error { background: #ef4444; border-color: #ef4444; }
+        .sync-dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: currentColor; }
+
+        .app-nav { background: #fff; border-bottom: 1px solid #e2e8f0; position: sticky; top: 60px; z-index: 20; }
+        .app-nav-inner {
+            max-width: 90rem; margin: 0 auto; padding: 0 1rem; display: flex; gap: 1.5rem; overflow-x: auto;
+        }
+        .tab-btn {
+            background: none; border: none; border-bottom: 2px solid transparent; cursor: pointer;
+            padding: 0.875rem 0.25rem; font-size: 0.85rem; font-weight: 500;
+            display: flex; align-items: center; gap: 0.5rem; white-space: nowrap;
+            color: #64748b; transition: all 0.2s;
+        }
+        .tab-btn:hover { color: #334155; }
+        .tab-btn.active { border-bottom-color: #4f46e5; color: #4f46e5; }
+
+        .app-main {
+            max-width: 90rem; margin: 0 auto; padding: 1.5rem 1rem;
+            display: flex; flex-direction: column; gap: 1.5rem;
+        }
+        .card { background: #fff; border-radius: 1rem; border: 1px solid #e2e8f0; padding: 1.5rem; }
+        .card-header {
+            display: flex; justify-content: space-between; align-items: flex-start;
+            gap: 1rem; flex-wrap: wrap; margin-bottom: 1.25rem;
+        }
+        .card-title { font-size: 1.125rem; font-weight: 700; color: #1e293b; }
+        .card-subtitle { font-size: 0.8125rem; color: #64748b; margin-top: 0.125rem; }
+
+        .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; }
+        .kpi-card {
+            background: #fff; border-radius: 1rem; border: 1px solid #e2e8f0;
+            padding: 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+        }
+        .kpi-value { font-size: 1.75rem; font-weight: 700; color: #1e293b; }
+        .kpi-label { font-size: 0.7rem; font-weight: 600; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em; }
+        .kpi-icon {
+            width: 3rem; height: 3rem; border-radius: 0.75rem;
+            display: flex; align-items: center; justify-content: center; font-size: 1.25rem; flex-shrink: 0;
+        }
+
+        .table-wrap { overflow-x: auto; border-radius: 0.75rem; border: 1px solid #e2e8f0; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+        thead { background: #f8fafc; }
+        th {
+            text-align: left; padding: 0.75rem 1rem; font-size: 0.7rem; font-weight: 600;
+            color: #64748b; text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap;
+        }
+        td { padding: 0.75rem 1rem; border-top: 1px solid #f1f5f9; color: #334155; }
+        tbody tr:hover { background: #f8fafc; }
+
+        .badge {
+            display: inline-block; padding: 0.125rem 0.5rem; border-radius: 9999px;
+            font-size: 0.7rem; font-weight: 600;
+        }
+        .badge-class { background: #eef2ff; color: #4338ca; }
+        .badge-admin { background: #fef3c7; color: #b45309; }
+        .badge-user { background: #ecfdf5; color: #047857; }
+        .badge-synced { background: #ecfdf5; color: #047857; }
+        .badge-pending { background: #fffbeb; color: #b45309; }
+        .badge-error { background: #fef2f2; color: #b91c1c; }
+        .badge-author { background: #f3e8ff; color: #7e22ce; }
+        .badge-refused { background: #fef2f2; color: #dc2626; }
+
+        .empty { text-align: center; padding: 3rem 1rem; color: #94a3b8; }
+        .empty-icon { font-size: 3rem; margin-bottom: 0.5rem; opacity: 0.5; }
+
+        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
+
+        .modal-overlay {
+            position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
+            z-index: 50; display: none; align-items: center; justify-content: center; padding: 1rem;
+            backdrop-filter: blur(2px);
+        }
+        .modal-overlay.active { display: flex; }
+        .modal {
+            background: #fff; border-radius: 1rem; max-width: 40rem; width: 100%; max-height: 90vh;
+            display: flex; flex-direction: column; box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.4);
+        }
+        .modal-header {
+            padding: 1.25rem 1.5rem; border-bottom: 1px solid #e2e8f0;
+            display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+        }
+        .modal-body { padding: 1.5rem; overflow-y: auto; display: flex; flex-direction: column; gap: 1rem; }
+        .modal-footer {
+            padding: 1rem 1.5rem; border-top: 1px solid #e2e8f0;
+            display: flex; justify-content: flex-end; gap: 0.75rem;
+        }
+        .modal-close { background: none; border: none; cursor: pointer; font-size: 1.5rem; color: #94a3b8; line-height: 1; }
+
+        .toolbar { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+        .count-pill {
+            background: #eef2ff; color: #4338ca; padding: 0.25rem 0.75rem;
+            border-radius: 9999px; font-size: 0.75rem; font-weight: 600;
+        }
+
+        .app-footer {
+            text-align: center; padding: 1.5rem; font-size: 0.75rem; color: #94a3b8;
+            border-top: 1px solid #e2e8f0; margin-top: 2rem;
+        }
+
+        /* Onglets auteurs */
+        .author-tabs {
+            display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem;
+            border-bottom: 1px solid #e2e8f0; padding-bottom: 0.5rem;
+        }
+        .author-tab {
+            background: #f8fafc; border: 1px solid #e2e8f0; color: #475569;
+            padding: 0.5rem 0.875rem; border-radius: 0.625rem; cursor: pointer;
+            font-size: 0.8125rem; font-weight: 600; transition: all 0.2s;
+            display: inline-flex; align-items: center; gap: 0.375rem;
+        }
+        .author-tab:hover { background: #eef2ff; border-color: #c7d2fe; }
+        .author-tab.active { background: #4f46e5; border-color: #4f46e5; color: #fff; }
+        .author-tab .author-count {
+            background: rgba(255,255,255,0.25); padding: 0.0625rem 0.5rem;
+            border-radius: 9999px; font-size: 0.7rem;
+        }
+        .author-tab.active .author-count { background: rgba(255,255,255,0.3); }
+        .author-panel { display: none; }
+        .author-panel.active { display: block; }
+
+        @media (max-width: 640px) {
+            .app-logo h1 { font-size: 1rem; }
+            .kpi-value { font-size: 1.4rem; }
+            .modal-footer { flex-direction: column-reverse; }
+            .modal-footer button { width: 100%; }
+            #ai-results-card { grid-column: span 1 !important; }
+        }
+        @media print {
+            .no-print { display: none !important; }
+            body { background: #fff; }
+        }
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body>
+
+<!-- ================= AUTH SCREEN ================= -->
+<div id="auth-screen" class="auth-screen">
+    <div class="auth-card">
+        <div class="auth-logo">🎓</div>
+        <div style="text-align:center;">
+            <h2 style="font-size:1.25rem;font-weight:700;color:#1e293b;">Gestion Scolaire</h2>
+            <p style="font-size:0.8125rem;color:#64748b;margin-top:0.25rem;">Connectez-vous avec votre compte Firebase</p>
+        </div>
+        <div id="auth-error" class="alert alert-error hidden"></div>
+        <div class="form-group">
+            <label>Email</label>
+            <input type="email" id="login-email" placeholder="vous@exemple.com" autocomplete="username">
+        </div>
+        <div class="form-group">
+            <label>Mot de passe</label>
+            <input type="password" id="login-password" placeholder="••••••••" autocomplete="current-password">
+        </div>
+        <button class="btn-primary" onclick="login()">🔐 Se connecter</button>
+        <button class="btn-secondary" onclick="showRegister()">➕ Créer un compte</button>
+        <div id="register-fields" class="hidden" style="display:flex;flex-direction:column;gap:0.75rem;">
+            <div class="form-group">
+                <label>Nom complet</label>
+                <input type="text" id="register-fullname" placeholder="Ex: Jean Dupont">
+            </div>
+            <button class="btn-success" onclick="register()">✅ S'inscrire</button>
+        </div>
+        <div style="font-size:0.7rem;color:#94a3b8;text-align:center;padding-top:0.5rem;border-top:1px solid #f1f5f9;line-height:1.6;">
+            Les comptes sont gérés par Firebase Authentication.<br>
+            Créez les comptes dans la console Firebase (Authentication → Users).
+        </div>
+    </div>
+</div>
+
+<!-- ================= MAIN APP ================= -->
+<div id="main-app" class="hidden">
+    <header class="app-header no-print">
+        <div class="app-header-inner">
+            <div class="app-logo">
+                <div class="app-logo-icon">🎓</div>
+                <div>
+                    <h1>Gestion Scolaire</h1>
+                    <p id="header-user">Connecté</p>
+                </div>
+            </div>
+            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
+                <div id="sync-badge" class="sync-badge" title="État de la synchronisation Google Sheets">
+                    <span class="sync-dot"></span><span id="sync-text">Sync: —</span>
+                </div>
+                <div id="local-badge" class="sync-badge" title="État de la sauvegarde locale automatique">
+                    <span class="sync-dot"></span><span id="local-text">💾 Local: —</span>
+                </div>
+                <button class="btn-secondary" style="background:rgba(255,255,255,0.15);color:#fff;border-color:rgba(255,255,255,0.3);" onclick="openModal('gsConfigModal')">🔗 Google Sheet</button>
+                <button class="btn-secondary" style="background:rgba(255,255,255,0.15);color:#fff;border-color:rgba(255,255,255,0.3);" onclick="openModal('localBackupModal')">💾 Sauvegarde locale</button>
+                <button class="btn-secondary" style="background:rgba(255,255,255,0.15);color:#fff;border-color:rgba(255,255,255,0.3);" onclick="openModal('backupModal')">☁️ Sauvegarde JSON</button>
+                <button class="btn-secondary" style="background:rgba(255,255,255,0.15);color:#fff;border-color:rgba(255,255,255,0.3);" onclick="logout()">🚪 Déconnexion</button>
+            </div>
+        </div>
+    </header>
+
+    <nav class="app-nav no-print">
+        <div class="app-nav-inner">
+            <button class="tab-btn active" id="nav-dashboard" onclick="switchTab('dashboard')">📊 Tableau de bord</button>
+            <button class="tab-btn" id="nav-students" onclick="switchTab('students')">👨‍🎓 Élèves</button>
+            <button class="tab-btn" id="nav-schools" onclick="switchTab('schools')">🏫 Suivi des écoles</button>
+            <button class="tab-btn" id="nav-users" onclick="switchTab('users')">👤 Utilisateurs</button>
+            <button class="tab-btn" id="nav-import" onclick="switchTab('import')">📥 Import / Export</button>
+            <button class="tab-btn" id="nav-ai" onclick="switchTab('ai')">🤖 Import IA (PDF/Image)</button>
+        </div>
+    </nav>
+
+    <main class="app-main">
+        <div id="notification" class="alert hidden" style="align-items:center;justify-content:space-between;">
+            <span id="notification-text"></span>
+            <button onclick="hideNotification()" style="background:none;border:none;cursor:pointer;font-size:1.125rem;font-weight:700;color:#94a3b8;">&times;</button>
+        </div>
+
+        <!-- ============ TAB: DASHBOARD ============ -->
+        <section id="tab-dashboard" style="display:flex;flex-direction:column;gap:1.5rem;">
+            <div class="kpi-grid">
+                <div class="kpi-card">
+                    <div><div class="kpi-label">Total Élèves</div><div class="kpi-value" id="kpi-total">0</div></div>
+                    <div class="kpi-icon" style="background:#eef2ff;color:#4f46e5;">👨‍🎓</div>
+                </div>
+                <div class="kpi-card">
+                    <div><div class="kpi-label">Établissements</div><div class="kpi-value" id="kpi-schools">0</div></div>
+                    <div class="kpi-icon" style="background:#ecfdf5;color:#059669;">🏫</div>
+                </div>
+                <div class="kpi-card">
+                    <div><div class="kpi-label">Classes</div><div class="kpi-value" id="kpi-classes">0</div></div>
+                    <div class="kpi-icon" style="background:#fffbeb;color:#d97706;">📚</div>
+                </div>
+                <div class="kpi-card">
+                    <div><div class="kpi-label">Utilisateurs</div><div class="kpi-value" id="kpi-users">0</div></div>
+                    <div class="kpi-icon" style="background:#eff6ff;color:#2563eb;">👤</div>
+                </div>
+                <div class="kpi-card">
+                    <div><div class="kpi-label">Contacts obtenus</div><div class="kpi-value" id="kpi-contacts-dashboard">0</div></div>
+                    <div class="kpi-icon" style="background:#f3e8ff;color:#7e22ce;">📞</div>
+                </div>
+            </div>
+
+            <!-- 🔄 MODIFIÉ : onglets par membre (remplace le graphique) -->
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <h3 class="card-title">Répartition par membre</h3>
+                        <p class="card-subtitle">Cliquez sur un membre pour voir ses statistiques de saisie</p>
+                    </div>
+                </div>
+                <div id="author-tabs" class="author-tabs"></div>
+                <div id="author-panels"></div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <h3 class="card-title">Répartition par classe</h3>
+                        <p class="card-subtitle">Nombre d'élèves par classe</p>
+                    </div>
+                </div>
+                <div id="chart-classes"></div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <h3 class="card-title">Derniers élèves enregistrés</h3>
+                        <p class="card-subtitle">Les 5 derniers ajouts</p>
+                    </div>
+                    <button class="btn-secondary" onclick="switchTab('students')">Voir tout</button>
+                </div>
+                <div id="recent-students"></div>
+            </div>
+        </section>
+
+        <!-- ============ TAB: STUDENTS ============ -->
+        <section id="tab-students" class="hidden">
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <h3 class="card-title">Base de données des élèves</h3>
+                        <p class="card-subtitle">Gérer, modifier ou supprimer les informations des élèves</p>
+                    </div>
+                    <div class="toolbar">
+                        <button class="btn-primary" onclick="openModal('studentModal')">➕ Nouvel élève</button>
+                    </div>
+                </div>
+
+                <div class="form-grid" style="margin-bottom:1rem;">
+                    <div class="form-group">
+                        <label>Filtrer par établissement</label>
+                        <select id="filter-school" onchange="renderStudents()">
+                            <option value="all">Tous les établissements</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Filtrer par classe</label>
+                        <select id="filter-class" onchange="renderStudents()">
+                            <option value="all">Toutes les classes</option>
+                            <option value="A4">A4</option><option value="D">D</option><option value="C">C</option>
+                            <option value="G1">G1</option><option value="G2">G2</option><option value="G3">G3</option>
+                            <option value="F1">F1</option><option value="F3">F3</option><option value="F4">F4</option>
+                            <option value="E">E</option><option value="Ti">Ti</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Filtrer par saisisseur</label>
+                        <select id="filter-author" onchange="renderStudents()">
+                            <option value="all">Tous les utilisateurs</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Rechercher un élève</label>
+                        <input type="text" id="filter-search" oninput="renderStudents()" placeholder="Nom, prénom, contact, saisisseur...">
+                    </div>
+                </div>
+
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.75rem;gap:0.5rem;flex-wrap:wrap;">
+                    <span class="count-pill" id="students-count">0 élève(s)</span>
+                    <div class="toolbar">
+                        <button class="btn-secondary" onclick="exportStudentsToExcel()">📊 Exporter Excel</button>
+                        <button class="btn-secondary" onclick="resyncAllToSheet()" title="Renvoyer tous les élèves vers Google Sheets">🔄 Tout resynchroniser</button>
+                    </div>
+                </div>
+
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Année</th>
+                                <th>Établissement</th>
+                                <th>Classe</th>
+                                <th>Nom & Prénoms</th>
+                                <th>Contact élève</th>
+                                <th>Contact mère</th>
+                                <th>Contact père</th>
+                                <th>Saisi par</th>
+                                <th>Sync</th>
+                                <th style="text-align:right;">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="students-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ============ TAB: SUIVI DES ÉCOLES ============ -->
+        <section id="tab-schools" class="hidden">
+            <div class="kpi-grid" style="margin-bottom:1.5rem;">
+                <div class="kpi-card">
+                    <div><div class="kpi-label">Communications aujourd'hui</div><div class="kpi-value" id="kpi-today-comm">0</div></div>
+                    <div class="kpi-icon" style="background:#ecfdf5;color:#059669;">📞</div>
+                </div>
+                <div class="kpi-card">
+                    <div><div class="kpi-label">Courriers déposés aujourd'hui</div><div class="kpi-value" id="kpi-today-mail">0</div></div>
+                    <div class="kpi-icon" style="background:#eff6ff;color:#2563eb;">✉️</div>
+                </div>
+                <div class="kpi-card">
+                    <div><div class="kpi-label">Total écoles</div><div class="kpi-value" id="kpi-total-schools">0</div></div>
+                    <div class="kpi-icon" style="background:#eef2ff;color:#4f46e5;">🏫</div>
+                </div>
+                <div class="kpi-card">
+                    <div><div class="kpi-label">RDV planifiés à venir</div><div class="kpi-value" id="kpi-upcoming-rdv">0</div></div>
+                    <div class="kpi-icon" style="background:#fffbeb;color:#d97706;">📅</div>
+                </div>
+                <div class="kpi-card">
+                    <div><div class="kpi-label">Total contacts obtenus</div><div class="kpi-value" id="kpi-total-contacts">0</div></div>
+                    <div class="kpi-icon" style="background:#f3e8ff;color:#7e22ce;">📞</div>
+                </div>
+                <div class="kpi-card">
+                    <div><div class="kpi-label">Contacts obtenus aujourd'hui</div><div class="kpi-value" id="kpi-today-contacts">0</div></div>
+                    <div class="kpi-icon" style="background:#fef3c7;color:#b45309;">📈</div>
+                </div>
+                <!-- 🆕 KPI refus -->
+                <div class="kpi-card">
+                    <div><div class="kpi-label">Communications refusées</div><div class="kpi-value" id="kpi-total-refused">0</div></div>
+                    <div class="kpi-icon" style="background:#fef2f2;color:#dc2626;">🚫</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <h3 class="card-title">🏫 Liste générale des écoles</h3>
+                        <p class="card-subtitle">Suivi des communications et dépôts de courrier par établissement</p>
+                    </div>
+                    <div class="toolbar">
+                        <button class="btn-primary" onclick="openSchoolModal()">➕ Nouvelle école</button>
+                        <button class="btn-secondary" onclick="exportSchoolsToExcel()">📊 Exporter Excel</button>
+                        <label class="btn-secondary" style="cursor:pointer;display:inline-flex;align-items:center;gap:0.5rem;">
+                            📥 Importer Excel
+                            <input type="file" accept=".xlsx,.xls,.csv" onchange="importSchoolsExcel(event)" style="display:none;">
+                        </label>
+                        <button class="btn-secondary" onclick="downloadSchoolsExcelTemplate()" title="Télécharger un modèle Excel">📄 Modèle Excel</button>
+                        <button class="btn-secondary" onclick="resyncAllSchoolsToSheet()" title="Renvoyer toutes les écoles vers Google Sheets">🔄 Resynchroniser</button>
+                    </div>
+                </div>
+
+                <div class="form-grid" style="margin-bottom:1rem;">
+                    <div class="form-group">
+                        <label>Rechercher</label>
+                        <input type="text" id="school-filter-search" oninput="renderSchools()" placeholder="Nom, contact, personne ressource, responsable...">
+                    </div>
+                    <div class="form-group">
+                        <label>Filtrer</label>
+                        <select id="school-filter-status" onchange="renderSchools()">
+                            <option value="all">Toutes les écoles</option>
+                            <option value="comm_done">Communication effectuée</option>
+                            <option value="comm_pending">Communication en attente</option>
+                            <option value="comm_refused">🚫 Communication refusée</option>
+                            <option value="mail_done">Courrier déposé</option>
+                            <option value="mail_pending">Courrier non déposé</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Filtrer par responsable</label>
+                        <select id="school-filter-owner" onchange="renderSchools()">
+                            <option value="all">Tous les responsables</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Date filtre (communication)</label>
+                        <input type="date" id="school-filter-date" onchange="renderSchools()">
+                    </div>
+                </div>
+
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.75rem;gap:0.5rem;flex-wrap:wrap;">
+                    <span class="count-pill" id="schools-count">0 école(s)</span>
+                    <span class="count-pill" style="background:#f3e8ff;color:#7e22ce;" id="schools-contacts-total">📞 0 contact(s) obtenu(s)</span>
+                </div>
+
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>École</th>
+                                <th>Personne ressource</th>
+                                <th>Contact</th>
+                                <th>Responsable</th>
+                                <th style="text-align:center;">✉️ Courrier déposé</th>
+                                <th style="text-align:center;">📞 Communication</th>
+                                <th style="text-align:center;">🚫 Refus</th>
+                                <th style="text-align:center;">Contacts obtenus</th>
+                                <th>Dernière action</th>
+                                <th style="text-align:right;">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="schools-tbody"></tbody>
+                        <tfoot id="schools-tfoot"></tfoot>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <h3 class="card-title">📅 Planification des rendez-vous de communication</h3>
+                        <p class="card-subtitle">Gérer et suivre les RDV programmés avec les écoles</p>
+                    </div>
+                    <button class="btn-primary" onclick="openRdvModal()">➕ Nouveau RDV</button>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Date & Heure</th>
+                                <th>École</th>
+                                <th>Objet</th>
+                                <th>Statut</th>
+                                <th>Notes</th>
+                                <th style="text-align:right;">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="rdv-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ============ TAB: USERS ============ -->
+        <section id="tab-users" class="hidden">
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <h3 class="card-title">Gestion des utilisateurs</h3>
+                        <p class="card-subtitle">Créer et gérer les comptes d'accès</p>
+                    </div>
+                    <button class="btn-primary" onclick="openModal('userModal')">➕ Nouvel utilisateur</button>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Nom d'utilisateur</th>
+                                <th>Nom complet</th>
+                                <th>Rôle</th>
+                                <th>Saisies</th>
+                                <th>Écoles assignées</th>
+                                <th>Date de création</th>
+                                <th style="text-align:right;">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="users-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ============ TAB: IMPORT / EXPORT ============ -->
+        <section id="tab-import" class="hidden">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:1.5rem;">
+                <div class="card">
+                    <h3 class="card-title" style="margin-bottom:0.25rem;">📥 Import de données</h3>
+                    <p class="card-subtitle" style="margin-bottom:1rem;">Importer une liste d'élèves ou de numéros</p>
+                    <div class="form-group" style="margin-bottom:1rem;">
+                        <label>Format CSV / Excel (colonnes : année, établissement, classe, nom, contact élève, contact mère, contact père)</label>
+                        <label style="display:block;background:#f8fafc;border:2px dashed #cbd5e1;border-radius:0.75rem;padding:1.5rem;text-align:center;cursor:pointer;transition:all 0.2s;"
+                               onmouseover="this.style.borderColor='#4f46e5';this.style.background='#eef2ff';"
+                               onmouseout="this.style.borderColor='#cbd5e1';this.style.background='#f8fafc';">
+                            <span style="font-size:2rem;display:block;margin-bottom:0.5rem;">📁</span>
+                            <span style="font-size:0.8125rem;color:#64748b;">Cliquez pour sélectionner un fichier .csv</span>
+                            <input type="file" accept=".csv,.txt" onchange="importCSV(event)" style="display:none;">
+                        </label>
+                    </div>
+                    <div class="alert alert-info" style="margin-bottom:1rem;">
+                        <div style="font-size:0.75rem;line-height:1.6;">
+                            <strong>Format attendu (CSV) :</strong><br>
+                            <code style="font-size:0.7rem;background:#fff;padding:0.125rem 0.25rem;border-radius:0.25rem;">Année;Établissement;Classe;Nom;Contact élève;Contact mère;Contact père</code>
+                        </div>
+                    </div>
+                    <button class="btn-secondary" onclick="downloadTemplate()">📄 Télécharger le modèle CSV</button>
+                </div>
+
+                <div class="card">
+                    <h3 class="card-title" style="margin-bottom:0.25rem;">📤 Export de données</h3>
+                    <p class="card-subtitle" style="margin-bottom:1rem;">Exporter les données vers Excel ou en liste de numéros</p>
+                    <div style="display:flex;flex-direction:column;gap:0.75rem;">
+                        <button class="btn-success" onclick="exportStudentsToExcel()" style="width:100%;">📊 Exporter tous les élèves (.xlsx)</button>
+                        <button class="btn-secondary" onclick="exportNumbersOnly()" style="width:100%;">🔢 Exporter uniquement les numéros (.xlsx)</button>
+                        <button class="btn-secondary" onclick="exportStudentsToCSV()" style="width:100%;">📄 Exporter en CSV</button>
+                        <button class="btn-secondary" onclick="exportSchoolsToExcel()" style="width:100%;">🏫 Exporter les écoles (.xlsx)</button>
+                    </div>
+                </div>
+
+                <div class="card" style="grid-column:1/-1;">
+                    <h3 class="card-title" style="margin-bottom:0.25rem;">☁️ Sauvegarde automatique</h3>
+                    <p class="card-subtitle" style="margin-bottom:1rem;">Vos données sont sauvegardées automatiquement dans le navigateur (localStorage)</p>
+                    <div class="alert alert-success" style="margin-bottom:1rem;">✅ Sauvegarde automatique activée. Chaque modification est enregistrée instantanément sur ce PC.</div>
+                    <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
+                        <button class="btn-primary" onclick="exportFullBackup()">⬇️ Télécharger sauvegarde complète (.json)</button>
+                        <label class="btn-secondary" style="cursor:pointer;">
+                            ⬆️ Restaurer une sauvegarde
+                            <input type="file" accept=".json" onchange="importFullBackup(event)" style="display:none;">
+                        </label>
+                        <button class="btn-success" onclick="openModal('localBackupModal')">💾 Sauvegarde auto locale (dossier PC)</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ============ TAB: IMPORT IA ============ -->
+        <section id="tab-ai" class="hidden">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:1.5rem;">
+                <div class="card">
+                    <h3 class="card-title" style="margin-bottom:0.25rem;">🤖 Extraction IA de données</h3>
+                    <p class="card-subtitle" style="margin-bottom:1rem;">Importez un PDF ou une image (JPEG, PNG) : l'IA extrait automatiquement les informations des élèves.</p>
+                    <div class="form-group" style="margin-bottom:1rem;">
+                        <label>Clé API Google Gemini</label>
+                        <div style="display:flex;gap:0.5rem;">
+                            <input type="password" id="gemini-key-input" placeholder="AIzaSy..." style="flex:1;">
+                            <button type="button" class="btn-secondary" onclick="saveGeminiKey()">💾</button>
+                        </div>
+                        <span style="font-size:0.7rem;color:#94a3b8;margin-top:0.25rem;">
+                            Obtenez une clé gratuite sur <a href="https://aistudio.google.com/app/apikey" target="_blank" style="color:#4f46e5;">aistudio.google.com/app/apikey</a>
+                        </span>
+                    </div>
+                    <label style="display:block;background:#f8fafc;border:2px dashed #cbd5e1;border-radius:0.75rem;padding:1.5rem;text-align:center;cursor:pointer;transition:all 0.2s;"
+                           onmouseover="this.style.borderColor='#4f46e5';this.style.background='#eef2ff';"
+                           onmouseout="this.style.borderColor='#cbd5e1';this.style.background='#f8fafc';">
+                        <span style="font-size:2rem;display:block;margin-bottom:0.5rem;">📄🤖</span>
+                        <span style="font-size:0.8125rem;color:#64748b;">Cliquez pour sélectionner un PDF ou une image</span>
+                        <span style="font-size:0.7rem;color:#94a3b8;display:block;margin-top:0.25rem;">Formats acceptés : .pdf, .jpg, .jpeg, .png, .webp (max 10 Mo)</span>
+                        <input type="file" id="ai-file-input" accept=".pdf,.jpg,.jpeg,.png,.webp" onchange="handleAIFile(event)" style="display:none;">
+                    </label>
+                    <div style="margin-top:1rem;">
+                        <button id="ai-extract-btn" class="btn-primary" onclick="extractWithAI()" style="width:100%;" disabled>🚀 Analyser avec l'IA</button>
+                        <p id="ai-status" style="font-size:0.75rem;color:#64748b;margin-top:0.5rem;text-align:center;"></p>
+                    </div>
+                </div>
+
+                <div class="card" style="grid-column:span 2;" id="ai-results-card">
+                    <div class="card-header">
+                        <div>
+                            <h3 class="card-title">Résultats de l'extraction IA</h3>
+                            <p class="card-subtitle">Vérifiez et corrigez avant de valider l'import</p>
+                        </div>
+                        <div class="toolbar">
+                            <button class="btn-secondary" id="ai-add-row" onclick="aiAddRow()" disabled>➕ Ajouter une ligne</button>
+                            <button class="btn-success" id="ai-validate" onclick="aiValidateImport()" disabled>✅ Valider l'import</button>
+                        </div>
+                    </div>
+                    <div id="ai-results-empty" class="empty">
+                        <div class="empty-icon">🤖</div>
+                        <p>Aucune analyse en cours. Sélectionnez un fichier puis cliquez sur « Analyser ».</p>
+                    </div>
+                    <div id="ai-results-table" class="hidden">
+                        <div class="table-wrap">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Année</th><th>Établissement</th><th>Classe</th><th>Nom & Prénoms</th>
+                                        <th>Contact élève</th><th>Contact mère</th><th>Contact père</th>
+                                        <th style="text-align:right;">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ai-results-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <footer class="app-footer no-print">
+            Gestion Scolaire &copy; 2025 — Sauvegarde locale, export sécurisé & IA
+        </footer>
+    </main>
+</div>
+
+<!-- ================= MODALS ================= -->
+
+<!-- Modal: Student -->
+<div id="studentModal" class="modal-overlay">
+    <div class="modal">
+        <div class="modal-header">
+            <h3 id="studentModalTitle" class="card-title">Ajouter un élève</h3>
+            <button class="modal-close" onclick="closeModal('studentModal')">&times;</button>
+        </div>
+        <form id="studentForm" onsubmit="saveStudent(event)">
+            <div class="modal-body">
+                <input type="hidden" id="studentId">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>Année scolaire *</label>
+                        <input type="text" id="studentYear" required placeholder="Ex: 2025-2026">
+                    </div>
+                    <div class="form-group">
+                        <label style="display:flex;justify-content:space-between;align-items:center;">
+                            <span>Nom de l'établissement *</span>
+                            <button type="button" class="btn-icon btn-edit" onclick="quickAddSchoolFromStudent()" title="Ajouter rapidement une école" style="font-size:0.7rem;padding:0.125rem 0.375rem;">➕ Nouvelle école</button>
+                        </label>
+                        <select id="studentSchool" required><option value="">-- Sélectionner --</option></select>
+                        <span id="studentSchoolHint" style="font-size:0.7rem;color:#94a3b8;margin-top:0.25rem;"></span>
+                    </div>
+                    <div class="form-group">
+                        <label>Classe *</label>
+                        <select id="studentClass" required>
+                            <option value="">-- Sélectionner --</option>
+                            <option value="A4">A4</option><option value="D">D</option><option value="C">C</option>
+                            <option value="G1">G1</option><option value="G2">G2</option><option value="G3">G3</option>
+                            <option value="F1">F1</option><option value="F3">F3</option><option value="F4">F4</option>
+                            <option value="E">E</option><option value="Ti">Ti</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Nom & Prénoms de l'élève *</label>
+                    <input type="text" id="studentName" required placeholder="Ex: Jean Dupont">
+                </div>
+                <div class="form-grid">
+                    <div class="form-group"><label>Contact de l'élève</label><input type="tel" id="studentContact" placeholder="Ex: +228 90 00 00 00"></div>
+                    <div class="form-group"><label>Contact de la mère</label><input type="tel" id="studentMother" placeholder="Ex: +228 91 00 00 00"></div>
+                    <div class="form-group"><label>Contact du père</label><input type="tel" id="studentFather" placeholder="Ex: +228 92 00 00 00"></div>
+                </div>
+                <div style="padding:0.75rem;background:#f3e8ff;border:1px solid #e9d5ff;border-radius:0.625rem;">
+                    <div style="font-size:0.75rem;color:#7e22ce;"><strong>👤 Saisi par :</strong> <span id="studentAuthorDisplay">—</span></div>
+                </div>
+                <div id="sync-option-wrapper" style="padding:0.75rem;background:#f8fafc;border:1px solid #e2e8f0;border-radius:0.625rem;">
+                    <label style="display:flex;align-items:center;gap:0.5rem;font-size:0.8125rem;color:#334155;cursor:pointer;">
+                        <input type="checkbox" id="studentSyncSheet" checked style="width:1rem;height:1rem;accent-color:#4f46e5;">
+                        <span>Envoyer vers Google Sheet lors de l'enregistrement</span>
+                    </label>
+                    <p id="sync-option-hint" style="font-size:0.7rem;color:#94a3b8;margin-top:0.25rem;"></p>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-secondary" onclick="closeModal('studentModal')">Annuler</button>
+                <button type="submit" class="btn-primary">💾 Enregistrer</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: School -->
+<div id="schoolModal" class="modal-overlay">
+    <div class="modal" style="max-width:38rem;">
+        <div class="modal-header">
+            <h3 id="schoolModalTitle" class="card-title">Ajouter une école</h3>
+            <button class="modal-close" onclick="closeModal('schoolModal')">&times;</button>
+        </div>
+        <form id="schoolForm" onsubmit="saveSchool(event)">
+            <div class="modal-body">
+                <input type="hidden" id="schoolId">
+                <div class="form-group">
+                    <label>Nom de l'école *</label>
+                    <input type="text" id="schoolName" required placeholder="Ex: Lycée Tokoin">
+                </div>
+                <div class="form-grid">
+                    <div class="form-group"><label>Personne ressource</label><input type="text" id="schoolContactPerson" placeholder="Ex: M. Directeur"></div>
+                    <div class="form-group"><label>Contact (téléphone)</label><input type="tel" id="schoolContact" placeholder="Ex: +228 90 00 00 00"></div>
+                </div>
+                <div class="form-group"><label>Adresse / Localisation</label><input type="text" id="schoolAddress" placeholder="Ex: Quartier Tokoin, Lomé"></div>
+                <div class="form-group"><label>Notes</label><textarea id="schoolNotes" rows="2" placeholder="Informations complémentaires..."></textarea></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-secondary" onclick="closeModal('schoolModal')">Annuler</button>
+                <button type="submit" class="btn-primary">💾 Enregistrer</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 🆕 Modal: Transfert d'école -->
+<div id="transferSchoolModal" class="modal-overlay">
+    <div class="modal" style="max-width:32rem;">
+        <div class="modal-header">
+            <h3 class="card-title">🔄 Transférer l'école</h3>
+            <button class="modal-close" onclick="closeModal('transferSchoolModal')">&times;</button>
+        </div>
+        <form id="transferSchoolForm" onsubmit="confirmTransferSchool(event)">
+            <div class="modal-body">
+                <input type="hidden" id="transferSchoolId">
+                <div class="alert alert-info">
+                    <div style="font-size:0.8125rem;">
+                        <strong>École :</strong> <span id="transferSchoolName">—</span><br>
+                        <strong>Responsable actuel :</strong> <span id="transferCurrentOwner">—</span>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Nouveau responsable *</label>
+                    <select id="transferNewOwner" required>
+                        <option value="">-- Sélectionner un utilisateur --</option>
+                    </select>
+                </div>
+                <div class="alert alert-warning">
+                    <div style="font-size:0.75rem;line-height:1.6;">
+                        ⚠️ L'école et son suivi (communications, courriers, contacts) seront transférés au nouveau responsable. Cette action est irréversible.
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-secondary" onclick="closeModal('transferSchoolModal')">Annuler</button>
+                <button type="submit" class="btn-primary">🔄 Confirmer le transfert</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: RDV -->
+<div id="rdvModal" class="modal-overlay">
+    <div class="modal" style="max-width:38rem;">
+        <div class="modal-header">
+            <h3 id="rdvModalTitle" class="card-title">Nouveau rendez-vous</h3>
+            <button class="modal-close" onclick="closeModal('rdvModal')">&times;</button>
+        </div>
+        <form id="rdvForm" onsubmit="saveRdv(event)">
+            <div class="modal-body">
+                <input type="hidden" id="rdvId">
+                <div class="form-group">
+                    <label>École *</label>
+                    <select id="rdvSchool" required><option value="">-- Sélectionner --</option></select>
+                </div>
+                <div class="form-grid">
+                    <div class="form-group"><label>Date *</label><input type="date" id="rdvDate" required></div>
+                    <div class="form-group"><label>Heure *</label><input type="time" id="rdvTime" required></div>
+                </div>
+                <div class="form-group"><label>Objet du RDV *</label><input type="text" id="rdvSubject" required placeholder="Ex: Communication résultats scolaires"></div>
+                <div class="form-group">
+                    <label>Statut</label>
+                    <select id="rdvStatus">
+                        <option value="planned">Planifié</option>
+                        <option value="done">Effectué</option>
+                        <option value="cancelled">Annulé</option>
+                    </select>
+                </div>
+                <div class="form-group"><label>Notes</label><textarea id="rdvNotes" rows="2"></textarea></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-secondary" onclick="closeModal('rdvModal')">Annuler</button>
+                <button type="submit" class="btn-primary">💾 Enregistrer</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: User -->
+<div id="userModal" class="modal-overlay">
+    <div class="modal" style="max-width:32rem;">
+        <div class="modal-header">
+            <h3 id="userModalTitle" class="card-title">Nouvel utilisateur</h3>
+            <button class="modal-close" onclick="closeModal('userModal')">&times;</button>
+        </div>
+        <form id="userForm" onsubmit="saveUser(event)">
+            <div class="modal-body">
+                <input type="hidden" id="userId">
+                <div class="form-group"><label>Nom complet *</label><input type="text" id="userFullname" required placeholder="Ex: Jean Dupont"></div>
+                <div class="form-group"><label>Nom d'utilisateur *</label><input type="text" id="userUsername" required placeholder="Ex: jdupont"></div>
+                <div class="form-group"><label>Mot de passe *</label><input type="password" id="userPassword" placeholder="••••••••"></div>
+                <div class="form-group">
+                    <label>Rôle *</label>
+                    <select id="userRole" required>
+                        <option value="user">Utilisateur</option>
+                        <option value="admin">Administrateur</option>
+                    </select>
+                </div>
+                <div class="alert alert-info">
+                    <div style="font-size:0.75rem;">Les comptes sont créés via Firebase Auth (écran de connexion → « Créer un compte »).</div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-secondary" onclick="closeModal('userModal')">Annuler</button>
+                <button type="submit" class="btn-primary">💾 Enregistrer</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: Backup JSON -->
+<div id="backupModal" class="modal-overlay">
+    <div class="modal" style="max-width:32rem;">
+        <div class="modal-header">
+            <h3 class="card-title">☁️ Sauvegarde JSON & Restauration</h3>
+            <button class="modal-close" onclick="closeModal('backupModal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="alert alert-success">✅ Sauvegarde automatique activée (localStorage).</div>
+            <div style="display:flex;flex-direction:column;gap:0.75rem;">
+                <button class="btn-primary" onclick="exportFullBackup()">⬇️ Télécharger la sauvegarde (.json)</button>
+                <label class="btn-secondary" style="cursor:pointer;justify-content:center;">
+                    ⬆️ Importer une sauvegarde
+                    <input type="file" accept=".json" onchange="importFullBackup(event)" style="display:none;">
+                </label>
+            </div>
+        </div>
+        <div class="modal-footer"><button class="btn-secondary" onclick="closeModal('backupModal')">Fermer</button></div>
+    </div>
+</div>
+
+<!-- Modal: Local Backup -->
+<div id="localBackupModal" class="modal-overlay">
+    <div class="modal" style="max-width:36rem;">
+        <div class="modal-header">
+            <h3 class="card-title">💾 Sauvegarde automatique sur PC</h3>
+            <button class="modal-close" onclick="closeModal('localBackupModal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="alert alert-info">
+                <div style="font-size:0.75rem;line-height:1.6;">
+                    <strong>📁 Comment ça marche :</strong><br>
+                    1. Choisissez un dossier sur votre ordinateur<br>
+                    2. Chaque modification sera <strong>automatiquement sauvegardée</strong> dans un fichier <code>sauvegarde_scolaire.json</code><br>
+                    <strong style="color:#b45309;">⚠️ Nécessite Chrome ou Edge (API File System Access)</strong>
+                </div>
+            </div>
+            <div id="localFolderInfo" style="padding:0.75rem;background:#f8fafc;border:1px solid #e2e8f0;border-radius:0.625rem;font-size:0.8125rem;color:#64748b;">Aucun dossier configuré.</div>
+            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.5rem;">
+                <button class="btn-primary" onclick="chooseLocalFolder()">📁 Choisir un dossier de sauvegarde</button>
+                <button class="btn-success" onclick="syncNowLocal()">🔄 Sauvegarder maintenant</button>
+                <button class="btn-danger" onclick="disableLocalBackup()">🚫 Désactiver</button>
+            </div>
+            <div id="localLastSave" style="font-size:0.75rem;color:#94a3b8;text-align:center;margin-top:0.5rem;"></div>
+        </div>
+        <div class="modal-footer"><button class="btn-secondary" onclick="closeModal('localBackupModal')">Fermer</button></div>
+    </div>
+</div>
+
+<!-- Modal: Google Sheets Config -->
+<div id="gsConfigModal" class="modal-overlay">
+    <div class="modal" style="max-width:40rem;">
+        <div class="modal-header">
+            <h3 class="card-title">🔗 Configuration Google Sheets</h3>
+            <button class="modal-close" onclick="closeModal('gsConfigModal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="alert alert-info">
+                <div style="font-size:0.75rem;line-height:1.6;">
+                    <strong>📖 Comment configurer :</strong><br>
+                    1. Créez un Google Sheet avec <strong>3 feuilles</strong> : <code>Eleves</code>, <code>Ecoles</code>, <code>RDV</code><br>
+                    2. Extensions → Apps Script → Collez le script fourni<br>
+                    3. Déployer → Nouveau déploiement → Application Web<br>
+                    4. Copiez l'URL <code>/exec</code> ci-dessous
+                </div>
+            </div>
+            <div class="form-group">
+                <label>URL de l'application Web (Google Apps Script)</label>
+                <input type="text" id="gs-url-input" placeholder="https://script.google.com/macros/s/.../exec">
+            </div>
+            <div class="alert alert-success" id="gs-test-result" style="display:none;"></div>
+            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+                <button type="button" class="btn-secondary" onclick="testGoogleSheet()">🧪 Tester la connexion</button>
+                <button type="button" class="btn-secondary" onclick="showGSScriptGuide()">📋 Voir le script</button>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn-secondary" onclick="closeModal('gsConfigModal')">Annuler</button>
+            <button class="btn-primary" onclick="saveGSUrl()">💾 Enregistrer</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Guide Apps Script -->
+<div id="gsGuideModal" class="modal-overlay">
+    <div class="modal" style="max-width:50rem;">
+        <div class="modal-header">
+            <h3 class="card-title">📋 Script Google Apps Script</h3>
+            <button class="modal-close" onclick="closeModal('gsGuideModal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <p style="font-size:0.8125rem;color:#64748b;">Créez <strong>3 feuilles</strong> : <code>Eleves</code>, <code>Ecoles</code>, <code>RDV</code>. Collez ce code dans <strong>Extensions → Apps Script</strong> et déployez comme Application Web.</p>
+            <pre id="gs-script-pre" style="background:#0f172a;color:#e2e8f0;padding:1rem;border-radius:0.625rem;font-size:0.7rem;overflow-x:auto;line-height:1.5;max-height:400px;"></pre>
+            <button class="btn-primary" onclick="copyGSScript()">📋 Copier le script</button>
+        </div>
+        <div class="modal-footer"><button class="btn-secondary" onclick="closeModal('gsGuideModal')">Fermer</button></div>
+    </div>
+</div>
+
+<!-- ================= JAVASCRIPT ================= -->
+<script>
+/* ============================================================
+   GESTION SCOLAIRE v5 — Firebase Auth + Firestore
+   Modifications : transfert écoles + refus comm + onglets membres
+   ============================================================ */
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAlgNRDDeRJoRtVmJx5mDYDmi_Fv0mFhA0",
+  authDomain: "base-ecole.firebaseapp.com",
+  projectId: "base-ecole",
+  storageBucket: "base-ecole.firebasestorage.app",
+  messagingSenderId: "603093998917",
+  appId: "1:603093998917:web:1a7c71b9f624406906722c"
+};
+
+let auth = null, db = null;
+try {
+    firebase.initializeApp(firebaseConfig);
+    auth = firebase.auth();
+    db = firebase.firestore();
+} catch (e) { console.warn('Firebase non configuré', e); }
+
+const STORAGE_KEYS = {
+    students: 'gs_students',
+    gsUrl: 'gs_sheets_url',
+    geminiKey: 'gs_gemini_key',
+    schools: 'gs_schools',
+    rdvs: 'gs_rdvs',
+    localBackup: 'gs_local_backup'
+};
+
+const CLASSES = ['A4', 'D', 'C', 'G1', 'G2', 'G3', 'F1', 'F3', 'F4', 'E', 'Ti'];
+const GEMINI_MODEL = 'gemini-2.0-flash';
+const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/' + GEMINI_MODEL + ':generateContent';
+
+// ---------- State ----------
+let students = [];
+let users = [];
+let currentUser = null;
+let gsUrl = '';
+let syncStatus = { state: 'idle', message: 'Non configuré' };
+let schools = [];
+let rdvs = [];
+
+let localDirHandle = null;
+let localBackupEnabled = false;
+let localLastSaveAt = null;
+
+let aiExtractedRows = [];
+
+// ---------- Init ----------
+function init() {
+    try { students = JSON.parse(localStorage.getItem(STORAGE_KEYS.students)) || []; } catch (e) { students = []; }
+    try { schools = JSON.parse(localStorage.getItem(STORAGE_KEYS.schools)) || []; } catch (e) { schools = []; }
+    try { rdvs = JSON.parse(localStorage.getItem(STORAGE_KEYS.rdvs)) || []; } catch (e) { rdvs = []; }
+    gsUrl = localStorage.getItem(STORAGE_KEYS.gsUrl) || '';
+
+    // Migration rétrocompatible : assigner createdBy/assignedTo manquants
+    schools.forEach(s => {
+        if (typeof s.commRefused === 'undefined') { s.commRefused = false; s.commRefusedAt = null; }
+        if (typeof s.commDone === 'undefined') s.commDone = false;
+        if (typeof s.mailDone === 'undefined') s.mailDone = false;
+        if (typeof s.contactsObtained === 'undefined') s.contactsObtained = 0;
+        // On ne peut pas deviner l'auteur pour les anciennes écoles sans champ — on laisse null
+    });
+
+    updateSyncBadge();
+    updateLocalBadge();
+    loadGeminiKey();
+    initLocalBackupFromCache();
+
+    if (auth) {
+        auth.onAuthStateChanged(async (user) => {
+            if (user) {
+                let profile = { uid: user.uid, email: user.email, fullname: user.email.split('@')[0], role: 'user' };
+                try {
+                    if (db) {
+                        const doc = await db.collection('users').doc(user.uid).get();
+                        if (doc.exists) profile = { ...profile, ...doc.data() };
+                    }
+                } catch (e) { console.warn('Profil Firestore non trouvé', e); }
+                currentUser = profile;
+                showApp();
+            } else {
+                currentUser = null;
+                document.getElementById('main-app').classList.add('hidden');
+                document.getElementById('auth-screen').classList.remove('hidden');
+            }
+        });
+    } else {
+        // Mode démo sans Firebase
+        currentUser = { uid: 'demo', email: 'demo@local', fullname: 'Utilisateur démo', role: 'admin' };
+        showApp();
+    }
+}
+
+function saveStudents() { localStorage.setItem(STORAGE_KEYS.students, JSON.stringify(students)); afterSave(); }
+function saveSchools()  { localStorage.setItem(STORAGE_KEYS.schools, JSON.stringify(schools)); afterSave(); }
+function saveRdvs()     { localStorage.setItem(STORAGE_KEYS.rdvs, JSON.stringify(rdvs)); afterSave(); }
+
+function afterSave() {
+    if (localBackupEnabled && localDirHandle) {
+        saveToLocalFolder().catch(err => console.warn('Auto backup failed:', err));
+    }
+    // Rafraîchir l'UI active
+    if (document.getElementById('tab-dashboard') && !document.getElementById('tab-dashboard').classList.contains('hidden')) renderDashboard();
+}
+
+// ---------- Auth ----------
+function showRegister() { document.getElementById('register-fields').classList.toggle('hidden'); }
+
+function login() {
+    if (!auth) return showNotification('Firebase non configuré.', 'error');
+    const email = document.getElementById('login-email').value.trim();
+    const password = document.getElementById('login-password').value;
+    const errEl = document.getElementById('auth-error');
+    if (!email || !password) { errEl.textContent = 'Veuillez remplir tous les champs.'; errEl.classList.remove('hidden'); return; }
+    auth.signInWithEmailAndPassword(email, password)
+        .then(() => errEl.classList.add('hidden'))
+        .catch((error) => { errEl.textContent = 'Erreur : ' + error.message; errEl.classList.remove('hidden'); });
+}
+
+function register() {
+    if (!auth) return showNotification('Firebase non configuré.', 'error');
+    const email = document.getElementById('login-email').value.trim();
+    const password = document.getElementById('login-password').value;
+    const fullname = document.getElementById('register-fullname').value.trim();
+    const errEl = document.getElementById('auth-error');
+    if (!email || !password || !fullname) { errEl.textContent = 'Veuillez remplir tous les champs.'; errEl.classList.remove('hidden'); return; }
+    auth.createUserWithEmailAndPassword(email, password)
+        .then(async (cred) => {
+            if (db) {
+                await db.collection('users').doc(cred.user.uid).set({
+                    fullname, email, role: 'user', createdAt: new Date().toISOString()
+                });
+            }
+            errEl.classList.add('hidden');
+        })
+        .catch((error) => { errEl.textContent = 'Erreur : ' + error.message; errEl.classList.remove('hidden'); });
+}
+
+function logout() { if (auth) auth.signOut(); }
+
+function showApp() {
+    document.getElementById('auth-screen').classList.add('hidden');
+    document.getElementById('main-app').classList.remove('hidden');
+    document.getElementById('header-user').textContent = `Connecté : ${currentUser.fullname} (${currentUser.role})`;
+    loadUsersFromFirestore().then(() => { refreshAll(); });
+}
+
+/* ============================================================
+   UTILITAIRES
+   ============================================================ */
+function escapeHtml(str) {
+    if (str === null || str === undefined) return '';
+    return String(str).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+function formatDateTime(iso) {
+    if (!iso) return '';
+    try { return new Date(iso).toLocaleString('fr-FR', { dateStyle:'short', timeStyle:'short' }); }
+    catch (e) { return iso; }
+}
+function todayKey() { return new Date().toISOString().slice(0,10); }
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
+
+function showNotification(msg, type = 'info') {
+    const el = document.getElementById('notification');
+    const txt = document.getElementById('notification-text');
+    el.className = 'alert alert-' + (type === 'error' ? 'error' : type === 'success' ? 'success' : type === 'warning' ? 'warning' : 'info');
+    txt.textContent = msg;
+    el.classList.remove('hidden');
+    clearTimeout(showNotification._t);
+    showNotification._t = setTimeout(() => el.classList.add('hidden'), 5000);
+}
+function hideNotification() { document.getElementById('notification').classList.add('hidden'); }
+
+function switchTab(name) {
+    ['dashboard','students','schools','users','import','ai'].forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('hidden', t !== name);
+        const btn = document.getElementById('nav-' + t);
+        if (btn) btn.classList.toggle('active', t === name);
+    });
+    if (name === 'dashboard') renderDashboard();
+    if (name === 'students') renderStudents();
+    if (name === 'schools') { renderSchools(); renderRdvs(); renderSchoolKpis(); }
+    if (name === 'users') renderUsers();
+}
+
+function openModal(id) { document.getElementById(id).classList.add('active'); }
+function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+
+function refreshAll() {
+    renderDashboard();
+    renderStudents();
+    populateStudentSchoolSelect();
+    populateSchoolFilter();
+    populateAuthorFilter();
+    populateSchoolOwnerFilter();
+    renderSchools();
+    renderRdvs();
+    renderSchoolKpis();
+    renderUsers();
+}
+
+/* ============================================================
+   SYNCHRONISATION GOOGLE SHEETS
+   ============================================================ */
+function updateSyncBadge() {
+    const badge = document.getElementById('sync-badge');
+    const txt = document.getElementById('sync-text');
+    if (!badge) return;
+    badge.classList.remove('synced','pending','error');
+    if (!gsUrl) { txt.textContent = 'Sync: non configuré'; return; }
+    if (syncStatus.state === 'ok') { badge.classList.add('synced'); txt.textContent = 'Sync: OK'; }
+    else if (syncStatus.state === 'error') { badge.classList.add('error'); txt.textContent = 'Sync: erreur'; }
+    else { badge.classList.add('pending'); txt.textContent = 'Sync: ' + (syncStatus.message || 'en attente'); }
+}
+
+async function postToGS(payload) {
+    if (!gsUrl) return { ok: false, reason: 'no_url' };
+    try {
+        const res = await fetch(gsUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (data.ok || data.success) { syncStatus = { state: 'ok', message: 'OK' }; updateSyncBadge(); return { ok: true, data }; }
+        throw new Error(data.error || 'Réponse invalide');
+    } catch (e) {
+        syncStatus = { state: 'error', message: e.message }; updateSyncBadge();
+        return { ok: false, reason: e.message };
+    }
+}
+
+async function sendToGoogleSheet(student) {
+    return postToGS({ type: 'student', action: 'upsert', data: student });
+}
+async function sendSchoolToGS(school) {
+    return postToGS({ type: 'school', action: 'upsert', data: school });
+}
+async function sendRdvToGS(rdv) {
+    return postToGS({ type: 'rdv', action: 'upsert', data: rdv });
+}
+
+async function resyncAllToSheet() {
+    if (!gsUrl) return showNotification('Google Sheet non configuré.', 'warning');
+    showNotification('Resynchronisation des élèves...', 'info');
+    for (const s of students) await sendToGoogleSheet(s);
+    showNotification('Élèves resynchronisés.', 'success');
+}
+async function resyncAllSchoolsToSheet() {
+    if (!gsUrl) return showNotification('Google Sheet non configuré.', 'warning');
+    showNotification('Resynchronisation des écoles...', 'info');
+    for (const s of schools) await sendSchoolToGS(s);
+    showNotification('Écoles resynchronisées.', 'success');
+}
+
+function saveGSUrl() {
+    const url = document.getElementById('gs-url-input').value.trim();
+    gsUrl = url;
+    localStorage.setItem(STORAGE_KEYS.gsUrl, url);
+    updateSyncBadge();
+    closeModal('gsConfigModal');
+    showNotification('URL Google Sheets enregistrée.', 'success');
+}
+async function testGoogleSheet() {
+    const res = await postToGS({ type: 'ping' });
+    const el = document.getElementById('gs-test-result');
+    el.style.display = 'flex';
+    if (res.ok) { el.className = 'alert alert-success'; el.textContent = '✅ Connexion réussie.'; }
+    else { el.className = 'alert alert-error'; el.textContent = '❌ Échec : ' + res.reason; }
+}
+function showGSScriptGuide() {
+    document.getElementById('gs-script-pre').textContent = GS_APPS_SCRIPT;
+    openModal('gsGuideModal');
+}
+function copyGSScript() {
+    navigator.clipboard.writeText(GS_APPS_SCRIPT).then(() => showNotification('Script copié.', 'success'));
+}
+
+const GS_APPS_SCRIPT = `function doPost(e) {
+  try {
+    var body = JSON.parse(e.postData.contents);
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var type = body.type, action = body.action, data = body.data || {};
+    if (type === 'ping') return _json({ ok: true });
+    var sheetName = type === 'student' ? 'Eleves' : type === 'school' ? 'Ecoles' : 'RDV';
+    var sh = ss.getSheetByName(sheetName);
+    if (!sh) sh = ss.insertSheet(sheetName);
+    var headers = Object.keys(data);
+    if (sh.getLastRow() === 0) sh.appendRow(headers);
+    var existingHeaders = sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
+    if (existingHeaders.length === 0 || existingHeaders[0] === '') {
+      sh.getRange(1,1,1,headers.length).setValues([headers]);
+      existingHeaders = headers;
+    }
+    var rowValues = existingHeaders.map(function(h) { return data[h] !== undefined ? data[h] : ''; });
+    var idCol = existingHeaders.indexOf('id') + 1;
+    var found = -1;
+    if (idCol > 0 && sh.getLastRow() > 1) {
+      var ids = sh.getRange(2, idCol, sh.getLastRow()-1, 1).getValues();
+      for (var i = 0; i < ids.length; i++) if (ids[i][0] === data.id) { found = i + 2; break; }
+    }
+    if (found > 0) sh.getRange(found, 1, 1, rowValues.length).setValues([rowValues]);
+    else sh.appendRow(rowValues);
+    return _json({ ok: true });
+  } catch (err) { return _json({ ok: false, error: err.message }); }
+}
+function _json(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}`;
+
+/* ============================================================
+   DASHBOARD
+   ============================================================ */
+function renderDashboard() {
+    document.getElementById('kpi-total').textContent = students.length;
+    document.getElementById('kpi-schools').textContent = new Set(students.map(s => s.ecole).filter(Boolean)).size;
+    document.getElementById('kpi-classes').textContent = new Set(students.map(s => s.classe).filter(Boolean)).size;
+    document.getElementById('kpi-users').textContent = users.length;
+    document.getElementById('kpi-contacts-dashboard').textContent = schools.reduce((a, s) => a + (Number(s.contactsObtained) || 0), 0);
+
+    renderAuthorsTabs();
+    renderClassesChart();
+    renderRecentStudents();
+}
+
+// 🆕 Remplace l'ancien graphique "Répartition par saisisseur"
+function renderAuthorsTabs() {
+    const tabsEl = document.getElementById('author-tabs');
+    const panelsEl = document.getElementById('author-panels');
+    if (!tabsEl || !panelsEl) return;
+
+    const authorMap = new Map();
+    students.forEach(s => {
+        const key = s.createdBy || s.saisisseur || 'inconnu';
+        if (!authorMap.has(key)) {
+            const user = users.find(u => (u.id === key) || (u.uid === key));
+            authorMap.set(key, {
+                id: key,
+                name: user ? (user.fullname || user.email) : (s.createdByName || 'Inconnu'),
+                count: 0,
+                classes: {}
+            });
+        }
+        const entry = authorMap.get(key);
+        entry.count++;
+        if (s.classe) entry.classes[s.classe] = (entry.classes[s.classe] || 0) + 1;
+    });
+
+    users.forEach(u => {
+        const key = u.id || u.uid;
+        if (!authorMap.has(key)) authorMap.set(key, { id: key, name: u.fullname || u.email, count: 0, classes: {} });
+    });
+
+    const authors = Array.from(authorMap.values()).sort((a, b) => b.count - a.count);
+
+    if (authors.length === 0) {
+        tabsEl.innerHTML = '';
+        panelsEl.innerHTML = `<div class="empty"><div class="empty-icon">👤</div><p>Aucun membre enregistré.</p></div>`;
+        return;
+    }
+
+    tabsEl.innerHTML = authors.map((a, i) => `
+        <button class="author-tab ${i === 0 ? 'active' : ''}" data-author="${escapeHtml(a.id)}" onclick="switchAuthorTab('${escapeHtml(a.id)}')">
+            👤 ${escapeHtml(a.name)}
+            <span class="author-count">${a.count}</span>
+        </button>
+    `).join('');
+
+    panelsEl.innerHTML = authors.map((a, i) => {
+        const entries = Object.entries(a.classes).sort((x, y) => y[1] - x[1]);
+        const classRows = entries.map(([cls, n]) => {
+            const pct = a.count > 0 ? Math.round((n / a.count) * 100) : 0;
+            return `
+                <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.5rem;">
+                    <span class="badge badge-class" style="min-width:3rem;text-align:center;">${escapeHtml(cls)}</span>
+                    <div style="flex:1;background:#f1f5f9;border-radius:9999px;height:0.5rem;overflow:hidden;">
+                        <div style="background:#4f46e5;height:100%;width:${pct}%;"></div>
+                    </div>
+                    <span style="font-size:0.8125rem;font-weight:600;color:#334155;min-width:2rem;text-align:right;">${n}</span>
+                    <span style="font-size:0.7rem;color:#94a3b8;min-width:2.5rem;text-align:right;">${pct}%</span>
+                </div>`;
+        }).join('');
+        return `
+            <div class="author-panel ${i === 0 ? 'active' : ''}" data-panel="${escapeHtml(a.id)}">
+                <div style="display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:1rem;">
+                    <div class="kpi-card" style="flex:1;min-width:150px;">
+                        <div><div class="kpi-label">Total élèves</div><div class="kpi-value" style="font-size:1.4rem;">${a.count}</div></div>
+                        <div class="kpi-icon" style="background:#eef2ff;color:#4f46e5;font-size:1rem;">👨‍🎓</div>
+                    </div>
+                    <div class="kpi-card" style="flex:1;min-width:150px;">
+                        <div><div class="kpi-label">Classes couvertes</div><div class="kpi-value" style="font-size:1.4rem;">${Object.keys(a.classes).length}</div></div>
+                        <div class="kpi-icon" style="background:#fffbeb;color:#d97706;font-size:1rem;">📚</div>
+                    </div>
+                </div>
+                <h4 style="font-size:0.85rem;font-weight:600;color:#475569;margin-bottom:0.5rem;">Répartition par classe</h4>
+                ${classRows || '<p style="font-size:0.8125rem;color:#94a3b8;">Aucune saisie pour ce membre.</p>'}
+            </div>`;
+    }).join('');
+}
+
+function switchAuthorTab(id) {
+    document.querySelectorAll('.author-tab').forEach(t => t.classList.toggle('active', t.getAttribute('data-author') === id));
+    document.querySelectorAll('.author-panel').forEach(p => p.classList.toggle('active', p.getAttribute('data-panel') === id));
+}
+
+function renderClassesChart() {
+    const map = {};
+    students.forEach(s => { if (s.classe) map[s.classe] = (map[s.classe] || 0) + 1; });
+    const entries = Object.entries(map).sort((a, b) => b[1] - a[1]);
+    const el = document.getElementById('chart-classes');
+    if (!entries.length) { el.innerHTML = `<div class="empty"><div class="empty-icon">📚</div><p>Aucune classe.</p></div>`; return; }
+    const max = Math.max(...entries.map(e => e[1]));
+    el.innerHTML = entries.map(([cls, n]) => `
+        <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.5rem;">
+            <span class="badge badge-class" style="min-width:3rem;text-align:center;">${escapeHtml(cls)}</span>
+            <div style="flex:1;background:#f1f5f9;border-radius:9999px;height:0.625rem;overflow:hidden;">
+                <div style="background:linear-gradient(90deg,#4f46e5,#7c3aed);height:100%;width:${Math.round((n/max)*100)}%;"></div>
+            </div>
+            <span style="font-size:0.8125rem;font-weight:600;color:#334155;min-width:2rem;text-align:right;">${n}</span>
+        </div>`).join('');
+}
+
+function renderRecentStudents() {
+    const recent = students.slice().sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, 5);
+    const el = document.getElementById('recent-students');
+    if (!recent.length) { el.innerHTML = `<div class="empty"><div class="empty-icon">👨‍🎓</div><p>Aucun élève enregistré.</p></div>`; return; }
+    el.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Nom</th><th>Classe</th><th>École</th><th>Date</th></tr></thead><tbody>` +
+        recent.map(s => `<tr><td>${escapeHtml(s.nom)}</td><td><span class="badge badge-class">${escapeHtml(s.classe)}</span></td><td>${escapeHtml(s.ecole)}</td><td style="font-size:0.75rem;color:#94a3b8;">${formatDateTime(s.createdAt)}</td></tr>`).join('') +
+        `</tbody></table></div>`;
+}
+
+/* ============================================================
+   ÉLÈVES
+   ============================================================ */
+function populateStudentSchoolSelect() {
+    const sel = document.getElementById('studentSchool');
+    if (!sel) return;
+    const current = sel.value;
+    const schoolsList = Array.from(new Set([
+        ...schools.map(s => s.name),
+        ...students.map(s => s.ecole)
+    ].filter(Boolean))).sort();
+    sel.innerHTML = '<option value="">-- Sélectionner --</option>' +
+        schoolsList.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+    if (current) sel.value = current;
+}
+
+function populateSchoolFilter() {
+    const sel = document.getElementById('filter-school');
+    if (!sel) return;
+    const current = sel.value;
+    const list = Array.from(new Set(students.map(s => s.ecole).filter(Boolean))).sort();
+    sel.innerHTML = '<option value="all">Tous les établissements</option>' +
+        list.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+    if (current) sel.value = current;
+}
+
+function populateAuthorFilter() {
+    const sel = document.getElementById('filter-author');
+    if (!sel) return;
+    const current = sel.value;
+    sel.innerHTML = '<option value="all">Tous les utilisateurs</option>' +
+        users.map(u => `<option value="${escapeHtml(u.id || u.uid)}">${escapeHtml(u.fullname || u.email)}</option>`).join('');
+    if (current) sel.value = current;
+}
+
+function populateSchoolOwnerFilter() {
+    const sel = document.getElementById('school-filter-owner');
+    if (!sel) return;
+    const current = sel.value;
+    sel.innerHTML = '<option value="all">Tous les responsables</option>' +
+        users.map(u => `<option value="${escapeHtml(u.id || u.uid)}">${escapeHtml(u.fullname || u.email)}</option>`).join('');
+    if (current) sel.value = current;
+}
+
+function renderStudents() {
+    const tbody = document.getElementById('students-tbody');
+    if (!tbody) return;
+    const fSchool = document.getElementById('filter-school').value;
+    const fClass = document.getElementById('filter-class').value;
+    const fAuthor = document.getElementById('filter-author').value;
+    const q = (document.getElementById('filter-search').value || '').toLowerCase().trim();
+
+    let list = students.filter(s => {
+        if (fSchool !== 'all' && s.ecole !== fSchool) return false;
+        if (fClass !== 'all' && s.classe !== fClass) return false;
+        if (fAuthor !== 'all' && (s.createdBy || '') !== fAuthor) return false;
+        if (q) {
+            const hay = [s.nom, s.contact, s.contactMere, s.contactPere, s.createdByName].join(' ').toLowerCase();
+            if (!hay.includes(q)) return false;
+        }
+        return true;
+    });
+
+    document.getElementById('students-count').textContent = list.length + ' élève(s)';
+
+    if (!list.length) {
+        tbody.innerHTML = `<tr><td colspan="10"><div class="empty"><div class="empty-icon">👨‍🎓</div><p>Aucun élève.</p></div></td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = list.map(s => {
+        const authorName = s.createdByName || (users.find(u => (u.id === s.createdBy) || (u.uid === s.createdBy))?.fullname) || '—';
+        const syncBadge = s.synced === false ? '<span class="badge badge-pending">en attente</span>' : s.synced === 'error' ? '<span class="badge badge-error">erreur</span>' : '<span class="badge badge-synced">OK</span>';
+        return `<tr>
+            <td>${escapeHtml(s.annee || '—')}</td>
+            <td>${escapeHtml(s.ecole || '—')}</td>
+            <td><span class="badge badge-class">${escapeHtml(s.classe || '—')}</span></td>
+            <td style="font-weight:600;">${escapeHtml(s.nom || '—')}</td>
+            <td>${escapeHtml(s.contact || '—')}</td>
+            <td>${escapeHtml(s.contactMere || '—')}</td>
+            <td>${escapeHtml(s.contactPere || '—')}</td>
+            <td>${escapeHtml(authorName)}</td>
+            <td>${syncBadge}</td>
+            <td style="text-align:right;white-space:nowrap;">
+                <button class="btn-icon btn-edit" onclick="editStudent('${s.id}')" title="Modifier">✏️</button>
+                <button class="btn-icon btn-delete" onclick="deleteStudent('${s.id}')" title="Supprimer">🗑️</button>
+            </td>
+        </tr>`;
+    }).join('');
+}
+
+function saveStudent(e) {
+    e.preventDefault();
+    const id = document.getElementById('studentId').value;
+    const data = {
+        annee: document.getElementById('studentYear').value.trim(),
+        ecole: document.getElementById('studentSchool').value,
+        classe: document.getElementById('studentClass').value,
+        nom: document.getElementById('studentName').value.trim(),
+        contact: document.getElementById('studentContact').value.trim(),
+        contactMere: document.getElementById('studentMother').value.trim(),
+        contactPere: document.getElementById('studentFather').value.trim(),
+        createdBy: currentUser ? currentUser.uid : null,
+        createdByName: currentUser ? currentUser.fullname : null,
+        updatedAt: new Date().toISOString()
+    };
+    const shouldSync = document.getElementById('studentSyncSheet').checked;
+    if (id) {
+        const idx = students.findIndex(s => s.id === id);
+        if (idx >= 0) students[idx] = { ...students[idx], ...data };
+    } else {
+        students.push({ id: uid(), createdAt: new Date().toISOString(), ...data });
+    }
+    saveStudents();
+    renderStudents();
+    renderDashboard();
+    populateStudentSchoolSelect();
+    populateSchoolFilter();
+    const student = id ? students.find(s => s.id === id) : students[students.length - 1];
+    if (shouldSync && student) sendToGoogleSheet(student).catch(() => {});
+    closeModal('studentModal');
+    showNotification('Élève enregistré.', 'success');
+}
+
+function editStudent(id) {
+    const s = students.find(x => x.id === id);
+    if (!s) return;
+    document.getElementById('studentId').value = s.id;
+    document.getElementById('studentYear').value = s.annee || '';
+    populateStudentSchoolSelect();
+    document.getElementById('studentSchool').value = s.ecole || '';
+    document.getElementById('studentClass').value = s.classe || '';
+    document.getElementById('studentName').value = s.nom || '';
+    document.getElementById('studentContact').value = s.contact || '';
+    document.getElementById('studentMother').value = s.contactMere || '';
+    document.getElementById('studentFather').value = s.contactPere || '';
+    document.getElementById('studentAuthorDisplay').textContent = s.createdByName || currentUser.fullname;
+    document.getElementById('studentModalTitle').textContent = 'Modifier un élève';
+    openModal('studentModal');
+}
+
+function deleteStudent(id) {
+    if (!confirm('Supprimer cet élève ?')) return;
+    students = students.filter(s => s.id !== id);
+    saveStudents();
+    renderStudents();
+    renderDashboard();
+    showNotification('Élève supprimé.', 'success');
+}
+
+function quickAddSchoolFromStudent() {
+    const name = prompt("Nom de la nouvelle école :");
+    if (!name) return;
+    const s = { id: uid(), name: name.trim(), createdAt: new Date().toISOString(), commRefused: false };
+    schools.push(s);
+    saveSchools();
+    populateStudentSchoolSelect();
+    document.getElementById('studentSchool').value = s.name;
+    showNotification('École ajoutée.', 'success');
+}
+
+/* ============================================================
+   ÉCOLES — avec refus + transfert
+   ============================================================ */
+function openSchoolModal(id) {
+    const form = document.getElementById('schoolForm');
+    form.reset();
+    document.getElementById('schoolId').value = '';
+    if (id) {
+        const s = schools.find(x => x.id === id);
+        if (!s) return;
+        document.getElementById('schoolId').value = s.id;
+        document.getElementById('schoolName').value = s.name || '';
+        document.getElementById('schoolContactPerson').value = s.contactPerson || '';
+        document.getElementById('schoolContact').value = s.contact || '';
+        document.getElementById('schoolAddress').value = s.address || '';
+        document.getElementById('schoolNotes').value = s.notes || '';
+        document.getElementById('schoolModalTitle').textContent = 'Modifier une école';
+    } else {
+        document.getElementById('schoolModalTitle').textContent = 'Ajouter une école';
+    }
+    openModal('schoolModal');
+}
+
+function saveSchool(e) {
+    e.preventDefault();
+    const id = document.getElementById('schoolId').value;
+    const data = {
+        name: document.getElementById('schoolName').value.trim(),
+        contactPerson: document.getElementById('schoolContactPerson').value.trim(),
+        contact: document.getElementById('schoolContact').value.trim(),
+        address: document.getElementById('schoolAddress').value.trim(),
+        notes: document.getElementById('schoolNotes').value.trim(),
+        updatedAt: new Date().toISOString()
+    };
+    let school;
+    if (id) {
+        const idx = schools.findIndex(s => s.id === id);
+        if (idx >= 0) { schools[idx] = { ...schools[idx], ...data }; school = schools[idx]; }
+    } else {
+        school = {
+            id: uid(),
+            ...data,
+            createdAt: new Date().toISOString(),
+            createdBy: currentUser ? currentUser.uid : null,
+            assignedTo: currentUser ? currentUser.uid : null,
+            commDone: false, commDoneAt: null,
+            mailDone: false, mailDoneAt: null,
+            commRefused: false, commRefusedAt: null,
+            contactsObtained: 0,
+            lastActionAt: null
+        };
+        schools.push(school);
+    }
+    // Sécurité : assigner à l'utilisateur courant si champ absent (anciennes écoles)
+    if (!school.assignedTo) school.assignedTo = currentUser ? currentUser.uid : null;
+    saveSchools();
+    sendSchoolToGS(school).catch(() => {});
+    populateStudentSchoolSelect();
+    populateSchoolOwnerFilter();
+    renderSchools();
+    renderSchoolKpis();
+    closeModal('schoolModal');
+    showNotification('École enregistrée.', 'success');
+}
+
+function deleteSchool(id) {
+    if (!confirm('Supprimer cette école ?')) return;
+    schools = schools.filter(s => s.id !== id);
+    saveSchools();
+    renderSchools();
+    renderSchoolKpis();
+    showNotification('École supprimée.', 'success');
+}
+
+function toggleMail(id) {
+    const s = schools.find(x => x.id === id);
+    if (!s) return;
+    s.mailDone = !s.mailDone;
+    s.mailDoneAt = s.mailDone ? new Date().toISOString() : null;
+    s.lastActionAt = new Date().toISOString();
+    saveSchools();
+    sendSchoolToGS(s).catch(() => {});
+    renderSchools();
+    renderSchoolKpis();
+}
+
+function toggleComm(id) {
+    const s = schools.find(x => x.id === id);
+    if (!s) return;
+    s.commDone = !s.commDone;
+    s.commDoneAt = s.commDone ? new Date().toISOString() : null;
+    if (s.commDone) { s.commRefused = false; s.commRefusedAt = null; }
+    s.lastActionAt = new Date().toISOString();
+    saveSchools();
+    sendSchoolToGS(s).catch(() => {});
+    renderSchools();
+    renderSchoolKpis();
+}
+
+// 🆕 Refus de communication
+function toggleCommRefused(id) {
+    const school = schools.find(s => s.id === id);
+    if (!school) return;
+    school.commRefused = !school.commRefused;
+    school.commRefusedAt = school.commRefused ? new Date().toISOString() : null;
+    if (school.commRefused) {
+        school.commDone = false;
+        school.commDoneAt = null;
+    }
+    school.lastActionAt = new Date().toISOString();
+    school.updatedAt = new Date().toISOString();
+    saveSchools();
+    sendSchoolToGS(school).catch(() => {});
+    renderSchools();
+    renderSchoolKpis();
+    showNotification(
+        school.commRefused ? '🚫 Refus de communication enregistré.' : '✅ Refus de communication annulé.',
+        school.commRefused ? 'warning' : 'success'
+    );
+}
+
+// 🆕 Transfert
+function openTransferSchoolModal(schoolId) {
+    const school = schools.find(s => s.id === schoolId);
+    if (!school) return;
+    document.getElementById('transferSchoolId').value = schoolId;
+    document.getElementById('transferSchoolName').textContent = school.name || '—';
+    const ownerId = school.assignedTo || school.createdBy || '';
+    const owner = users.find(u => (u.id === ownerId) || (u.uid === ownerId));
+    document.getElementById('transferCurrentOwner').textContent = owner
+        ? (owner.fullname || owner.email)
+        : (ownerId || 'Non assigné');
+    const select = document.getElementById('transferNewOwner');
+    select.innerHTML = '<option value="">-- Sélectionner un utilisateur --</option>' +
+        users.filter(u => (u.id || u.uid) !== ownerId)
+            .map(u => `<option value="${escapeHtml(u.id || u.uid)}">${escapeHtml(u.fullname || u.email)} (${escapeHtml(u.role || 'user')})</option>`)
+            .join('');
+    openModal('transferSchoolModal');
+}
+
+function confirmTransferSchool(e) {
+    e.preventDefault();
+    const schoolId = document.getElementById('transferSchoolId').value;
+    const newOwnerId = document.getElementById('transferNewOwner').value;
+    if (!schoolId || !newOwnerId) return;
+    const school = schools.find(s => s.id === schoolId);
+    if (!school) return;
+    const newOwner = users.find(u => (u.id === newOwnerId) || (u.uid === newOwnerId));
+    const oldOwner = school.assignedTo || school.createdBy || null;
+    school.assignedTo = newOwnerId;
+    school.transferredFrom = oldOwner;
+    school.transferredAt = new Date().toISOString();
+    school.lastActionAt = new Date().toISOString();
+    school.updatedAt = new Date().toISOString();
+    if (!school.history) school.history = [];
+    school.history.push({ type: 'transfer', from: oldOwner, to: newOwnerId, at: new Date().toISOString(), by: currentUser ? currentUser.uid : null });
+    saveSchools();
+    sendSchoolToGS(school).catch(() => {});
+    closeModal('transferSchoolModal');
+    renderSchools();
+    showNotification(`🔄 École transférée à ${newOwner ? (newOwner.fullname || newOwner.email) : 'nouvel utilisateur'}.`, 'success');
+}
+
+function renderSchools() {
+    const tbody = document.getElementById('schools-tbody');
+    if (!tbody) return;
+    const q = (document.getElementById('school-filter-search').value || '').toLowerCase().trim();
+    const status = document.getElementById('school-filter-status').value;
+    const ownerFilter = document.getElementById('school-filter-owner').value;
+    const dateFilter = document.getElementById('school-filter-date').value;
+
+    const ownerName = (id) => {
+        if (!id) return '—';
+        const u = users.find(x => (x.id === id) || (x.uid === id));
+        return u ? (u.fullname || u.email) : id;
+    };
+
+    let list = schools.filter(s => {
+        if (q) {
+            const hay = [s.name, s.contact, s.contactPerson, ownerName(s.assignedTo)].join(' ').toLowerCase();
+            if (!hay.includes(q)) return false;
+        }
+        if (status === 'comm_done' && (!s.commDone || s.commRefused)) return false;
+        if (status === 'comm_pending' && (s.commDone || s.commRefused)) return false;
+        if (status === 'comm_refused' && !s.commRefused) return false;
+        if (status === 'mail_done' && !s.mailDone) return false;
+        if (status === 'mail_pending' && s.mailDone) return false;
+        if (ownerFilter !== 'all' && (s.assignedTo || s.createdBy) !== ownerFilter) return false;
+        if (dateFilter) {
+            const ref = s.commDoneAt ? s.commDoneAt.slice(0,10) : (s.commRefusedAt ? s.commRefusedAt.slice(0,10) : null);
+            if (ref !== dateFilter) return false;
+        }
+        return true;
+    });
+
+    document.getElementById('schools-count').textContent = list.length + ' école(s)';
+    document.getElementById('schools-contacts-total').textContent = '📞 ' + list.reduce((a, s) => a + (Number(s.contactsObtained)||0), 0) + ' contact(s) obtenu(s)';
+
+    if (!list.length) {
+        tbody.innerHTML = `<tr><td colspan="10"><div class="empty"><div class="empty-icon">🏫</div><p>Aucune école.</p></div></td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = list.map(s => {
+        const mailCell = `<input type="checkbox" ${s.mailDone ? 'checked' : ''} onchange="toggleMail('${s.id}')" style="width:1.1rem;height:1.1rem;accent-color:#2563eb;cursor:pointer;">`;
+        const commCell = `<input type="checkbox" ${s.commDone ? 'checked' : ''} onchange="toggleComm('${s.id}')" style="width:1.1rem;height:1.1rem;accent-color:#059669;cursor:pointer;">`;
+        const refusedCell = `
+            <td style="text-align:center;">
+                <input type="checkbox" ${s.commRefused ? 'checked' : ''} onchange="toggleCommRefused('${s.id}')"
+                       title="${s.commRefusedAt ? 'Refusé le ' + formatDateTime(s.commRefusedAt) : 'Marquer comme refus'}"
+                       style="width:1.1rem;height:1.1rem;accent-color:#dc2626;cursor:pointer;">
+                ${s.commRefused ? `<div style="font-size:0.65rem;color:#dc2626;margin-top:0.125rem;">Refusé</div>` : ''}
+            </td>`;
+        return `<tr>
+            <td style="font-weight:600;">${escapeHtml(s.name || '—')}</td>
+            <td>${escapeHtml(s.contactPerson || '—')}</td>
+            <td>${escapeHtml(s.contact || '—')}</td>
+            <td><span class="badge badge-author">${escapeHtml(ownerName(s.assignedTo || s.createdBy))}</span></td>
+            <td style="text-align:center;">${mailCell}</td>
+            <td style="text-align:center;">${commCell}</td>
+            ${refusedCell}
+            <td style="text-align:center;">
+                <input type="number" min="0" value="${Number(s.contactsObtained)||0}" onchange="updateContacts('${s.id}', this.value)"
+                       style="width:4rem;text-align:center;border:1px solid #e2e8f0;border-radius:0.375rem;padding:0.25rem;">
+            </td>
+            <td style="font-size:0.75rem;color:#64748b;">${formatDateTime(s.lastActionAt) || '—'}</td>
+            <td style="text-align:right;white-space:nowrap;">
+                <button class="btn-icon btn-edit" onclick="openSchoolModal('${s.id}')" title="Modifier">✏️</button>
+                <button class="btn-icon btn-edit" onclick="openTransferSchoolModal('${s.id}')" title="Transférer" style="background:#f3e8ff;color:#7e22ce;">🔄</button>
+                <button class="btn-icon btn-delete" onclick="deleteSchool('${s.id}')" title="Supprimer">🗑️</button>
+            </td>
+        </tr>`;
+    }).join('');
+}
+
+function updateContacts(id, val) {
+    const s = schools.find(x => x.id === id);
+    if (!s) return;
+    s.contactsObtained = Math.max(0, Number(val) || 0);
+    s.lastActionAt = new Date().toISOString();
+    saveSchools();
+    sendSchoolToGS(s).catch(() => {});
+    renderSchoolKpis();
+}
+
+function renderSchoolKpis() {
+    const today = todayKey();
+    document.getElementById('kpi-today-comm').textContent = schools.filter(s => s.commDoneAt && s.commDoneAt.slice(0,10) === today).length;
+    document.getElementById('kpi-today-mail').textContent = schools.filter(s => s.mailDoneAt && s.mailDoneAt.slice(0,10) === today).length;
+    document.getElementById('kpi-total-schools').textContent = schools.length;
+    document.getElementById('kpi-upcoming-rdv').textContent = rdvs.filter(r => r.status === 'planned' && r.date >= today).length;
+    document.getElementById('kpi-total-contacts').textContent = schools.reduce((a, s) => a + (Number(s.contactsObtained)||0), 0);
+    document.getElementById('kpi-today-contacts').textContent = schools.filter(s => s.lastActionAt && s.lastActionAt.slice(0,10) === today).reduce((a, s) => a + (Number(s.contactsObtained)||0), 0);
+    document.getElementById('kpi-total-refused').textContent = schools.filter(s => s.commRefused).length;
+}
+
+/* ============================================================
+   RDV
+   ============================================================ */
+function openRdvModal(id) {
+    const form = document.getElementById('rdvForm');
+    form.reset();
+    document.getElementById('rdvId').value = '';
+    const sel = document.getElementById('rdvSchool');
+    sel.innerHTML = '<option value="">-- Sélectionner --</option>' +
+        schools.map(s => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('');
+    if (id) {
+        const r = rdvs.find(x => x.id === id);
+        if (!r) return;
+        document.getElementById('rdvId').value = r.id;
+        document.getElementById('rdvSchool').value = r.schoolId || '';
+        document.getElementById('rdvDate').value = r.date || '';
+        document.getElementById('rdvTime').value = r.time || '';
+        document.getElementById('rdvSubject').value = r.subject || '';
+        document.getElementById('rdvStatus').value = r.status || 'planned';
+        document.getElementById('rdvNotes').value = r.notes || '';
+        document.getElementById('rdvModalTitle').textContent = 'Modifier le RDV';
+    } else {
+        document.getElementById('rdvModalTitle').textContent = 'Nouveau rendez-vous';
+    }
+    openModal('rdvModal');
+}
+
+function saveRdv(e) {
+    e.preventDefault();
+    const id = document.getElementById('rdvId').value;
+    const data = {
+        schoolId: document.getElementById('rdvSchool').value,
+        date: document.getElementById('rdvDate').value,
+        time: document.getElementById('rdvTime').value,
+        subject: document.getElementById('rdvSubject').value.trim(),
+        status: document.getElementById('rdvStatus').value,
+        notes: document.getElementById('rdvNotes').value.trim()
+    };
+    if (id) {
+        const idx = rdvs.findIndex(x => x.id === id);
+        if (idx >= 0) rdvs[idx] = { ...rdvs[idx], ...data };
+    } else {
+        rdvs.push({ id: uid(), createdAt: new Date().toISOString(), ...data });
+    }
+    saveRdvs();
+    renderRdvs();
+    renderSchoolKpis();
+    const rdv = id ? rdvs.find(x => x.id === id) : rdvs[rdvs.length - 1];
+    if (rdv) sendRdvToGS(rdv).catch(() => {});
+    closeModal('rdvModal');
+    showNotification('RDV enregistré.', 'success');
+}
+
+function deleteRdv(id) {
+    if (!confirm('Supprimer ce RDV ?')) return;
+    rdvs = rdvs.filter(x => x.id !== id);
+    saveRdvs();
+    renderRdvs();
+    renderSchoolKpis();
+}
+
+function toggleRdvStatus(id) {
+    const r = rdvs.find(x => x.id === id);
+    if (!r) return;
+    r.status = r.status === 'done' ? 'planned' : 'done';
+    saveRdvs();
+    renderRdvs();
+    renderSchoolKpis();
+}
+
+function renderRdvs() {
+    const tbody = document.getElementById('rdv-tbody');
+    if (!tbody) return;
+    if (!rdvs.length) { tbody.innerHTML = `<tr><td colspan="6"><div class="empty"><div class="empty-icon">📅</div><p>Aucun RDV.</p></div></td></tr>`; return; }
+    const schoolName = (id) => (schools.find(s => s.id === id) || {}).name || '—';
+    tbody.innerHTML = rdvs.slice().sort((a,b) => (a.date+a.time).localeCompare(b.date+b.time)).map(r => {
+        const badge = r.status === 'done' ? '<span class="badge badge-synced">Effectué</span>' : r.status === 'cancelled' ? '<span class="badge badge-error">Annulé</span>' : '<span class="badge badge-pending">Planifié</span>';
+        return `<tr>
+            <td>${escapeHtml(r.date)} ${escapeHtml(r.time)}</td>
+            <td>${escapeHtml(schoolName(r.schoolId))}</td>
+            <td>${escapeHtml(r.subject)}</td>
+            <td>${badge}</td>
+            <td style="font-size:0.75rem;color:#64748b;">${escapeHtml(r.notes || '—')}</td>
+            <td style="text-align:right;white-space:nowrap;">
+                <button class="btn-icon btn-edit" onclick="toggleRdvStatus('${r.id}')" title="Basculer statut">✔️</button>
+                <button class="btn-icon btn-edit" onclick="openRdvModal('${r.id}')" title="Modifier">✏️</button>
+                <button class="btn-icon btn-delete" onclick="deleteRdv('${r.id}')" title="Supprimer">🗑️</button>
+            </td>
+        </tr>`;
+    }).join('');
+}
+
+/* ============================================================
+   UTILISATEURS
+   ============================================================ */
+async function loadUsersFromFirestore() {
+    try {
+        if (db) {
+            const snap = await db.collection('users').get();
+            users = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        } else {
+            // fallback local
+            users = JSON.parse(localStorage.getItem('gs_users') || '[]');
+        }
+    } catch (e) { console.warn(e); }
+}
+
+function renderUsers() {
+    const tbody = document.getElementById('users-tbody');
+    if (!tbody) return;
+    if (!users.length) {
+        tbody.innerHTML = `<tr><td colspan="7"><div class="empty"><div class="empty-icon">👤</div><p>Aucun utilisateur.</p></div></td></tr>`;
+        return;
+    }
+    tbody.innerHTML = users.map(u => {
+        const uid_ = u.id || u.uid;
+        const count = students.filter(s => s.createdBy === uid_).length;
+        const schoolCount = schools.filter(s => (s.assignedTo || s.createdBy) === uid_).length;
+        return `<tr>
+            <td style="font-weight:600;">${escapeHtml(u.email || u.username || '-')}</td>
+            <td>${escapeHtml(u.fullname || '-')}</td>
+            <td><span class="badge ${u.role === 'admin' ? 'badge-admin' : 'badge-user'}">${u.role === 'admin' ? 'Administrateur' : 'Utilisateur'}</span></td>
+            <td><span class="badge badge-author">${count}</span></td>
+            <td><span class="badge badge-class">${schoolCount}</span></td>
+            <td style="font-size:0.75rem;color:#94a3b8;">${u.createdAt ? new Date(u.createdAt).toLocaleDateString('fr-FR') : '-'}</td>
+            <td style="text-align:right;white-space:nowrap;">
+                ${uid_ !== (currentUser && currentUser.uid) ? `<button class="btn-icon btn-delete" onclick="deleteUserFS('${uid_}')" title="Supprimer">🗑️</button>` : '<span style="font-size:0.7rem;color:#94a3b8;">(vous)</span>'}
+            </td>
+        </tr>`;
+    }).join('');
+}
+
+async function saveUser(e) {
+    e.preventDefault();
+    showNotification("Utilisez « Créer un compte » sur l'écran de connexion.", 'warning');
+    closeModal('userModal');
+}
+
+async function deleteUserFS(id) {
+    if (currentUser && id === currentUser.uid) return showNotification('Impossible de vous supprimer vous-même.', 'error');
+    if (!confirm('Supprimer ce profil utilisateur ?')) return;
+    try {
+        if (db) await db.collection('users').doc(id).delete();
+        users = users.filter(u => (u.id || u.uid) !== id);
+        renderUsers();
+        showNotification('Profil supprimé.', 'success');
+    } catch (e) { showNotification('Erreur : ' + e.message, 'error'); }
+}
+
+/* ============================================================
+   EXPORTS
+   ============================================================ */
+function exportStudentsToExcel() {
+    const ws = XLSX.utils.json_to_sheet(students.map(s => ({
+        Année: s.annee, Établissement: s.ecole, Classe: s.classe, Nom: s.nom,
+        'Contact élève': s.contact, 'Contact mère': s.contactMere, 'Contact père': s.contactPere,
+        Saisisseur: s.createdByName || ''
+    })));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Eleves');
+    XLSX.writeFile(wb, 'eleves_' + todayKey() + '.xlsx');
+}
+function exportNumbersOnly() {
+    const ws = XLSX.utils.aoa_to_sheet([['Numéro'], ...students.map(s => [s.contact || '']).filter(r => r[0])]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Numeros');
+    XLSX.writeFile(wb, 'numeros_' + todayKey() + '.xlsx');
+}
+function exportStudentsToCSV() {
+    const headers = ['Année','Établissement','Classe','Nom','Contact élève','Contact mère','Contact père'];
+    const rows = students.map(s => [s.annee, s.ecole, s.classe, s.nom, s.contact, s.contactMere, s.contactPere]);
+    const csv = [headers, ...rows].map(r => r.map(v => `"${(v || '').toString().replace(/"/g,'""')}"`).join(';')).join('\n');
+    downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'eleves_' + todayKey() + '.csv');
+}
+function exportSchoolsToExcel() {
+    const ownerName = (id) => { const u = users.find(x => (x.id===id)||(x.uid===id)); return u ? (u.fullname||u.email) : ''; };
+    const ws = XLSX.utils.json_to_sheet(schools.map(s => ({
+        École: s.name, 'Personne ressource': s.contactPerson, Contact: s.contact,
+        Responsable: ownerName(s.assignedTo || s.createdBy),
+        'Courrier déposé': s.mailDone ? 'Oui' : 'Non',
+        Communication: s.commDone ? 'Oui' : 'Non',
+        'Refus communication': s.commRefused ? 'Oui' : 'Non',
+        'Contacts obtenus': s.contactsObtained || 0,
+        'Dernière action': s.lastActionAt || ''
+    })));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Ecoles');
+    XLSX.writeFile(wb, 'ecoles_' + todayKey() + '.xlsx');
+}
+function downloadSchoolsExcelTemplate() {
+    const ws = XLSX.utils.aoa_to_sheet([
+        ['École','Personne ressource','Contact','Adresse','Notes'],
+        ['Lycée Tokoin','M. Directeur','+228 90 00 00 00','Quartier Tokoin, Lomé','']
+    ]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Ecoles');
+    XLSX.writeFile(wb, 'modele_ecoles.xlsx');
+}
+function importSchoolsExcel(ev) {
+    const file = ev.target.files[0]; if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        const wb = XLSX.read(e.target.result, { type: 'array' });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(ws);
+        rows.forEach(r => {
+            schools.push({
+                id: uid(),
+                name: r['École'] || r['Ecole'] || r['Nom'] || '',
+                contactPerson: r['Personne ressource'] || '',
+                contact: r['Contact'] || '',
+                address: r['Adresse'] || '',
+                notes: r['Notes'] || '',
+                commDone: false, commRefused: false, mailDone: false, contactsObtained: 0,
+                createdAt: new Date().toISOString(),
+                assignedTo: currentUser ? currentUser.uid : null,
+                createdBy: currentUser ? currentUser.uid : null
+            });
+        });
+        saveSchools(); renderSchools(); renderSchoolKpis(); showNotification(rows.length + ' école(s) importée(s).', 'success');
+    };
+    reader.readAsArrayBuffer(file);
+    ev.target.value = '';
+}
+function exportFullBackup() {
+    const data = { students, schools, rdvs, users, exportedAt: new Date().toISOString() };
+    downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), 'sauvegarde_scolaire_' + todayKey() + '.json');
+}
+function importFullBackup(ev) {
+    const file = ev.target.files[0]; if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        try {
+            const data = JSON.parse(e.target.result);
+            if (data.students) students = data.students;
+            if (data.schools) schools = data.schools;
+            if (data.rdvs) rdvs = data.rdvs;
+            saveStudents(); saveSchools(); saveRdvs();
+            refreshAll();
+            showNotification('Sauvegarde restaurée.', 'success');
+        } catch (err) { showNotification('Fichier invalide : ' + err.message, 'error'); }
+    };
+    reader.readAsText(file);
+    ev.target.value = '';
+}
+function importCSV(ev) {
+    const file = ev.target.files[0]; if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        const text = e.target.result;
+        const lines = text.split(/\r?\n/).filter(l => l.trim());
+        let count = 0;
+        lines.forEach(line => {
+            const parts = line.split(';');
+            if (parts.length === 1) {
+                if (parts[0].trim()) {
+                    students.push({ id: uid(), contact: parts[0].trim(), nom: 'Inconnu', createdAt: new Date().toISOString(), createdBy: currentUser ? currentUser.uid : null, createdByName: currentUser ? currentUser.fullname : null });
+                    count++;
+                }
+            } else if (parts.length >= 4) {
+                students.push({
+                    id: uid(),
+                    annee: parts[0], ecole: parts[1], classe: parts[2], nom: parts[3],
+                    contact: parts[4] || '', contactMere: parts[5] || '', contactPere: parts[6] || '',
+                    createdAt: new Date().toISOString(), createdBy: currentUser ? currentUser.uid : null,
+                    createdByName: currentUser ? currentUser.fullname : null
+                });
+                count++;
+            }
+        });
+        saveStudents(); renderStudents(); renderDashboard(); showNotification(count + ' élève(s) importé(s).', 'success');
+    };
+    reader.readAsText(file);
+    ev.target.value = '';
+}
+function downloadTemplate() {
+    const csv = 'Année;Établissement;Classe;Nom;Contact élève;Contact mère;Contact père\n2025-2026;Lycée Tokoin;A4;Jean Dupont;+22890000000;+22891000000;+22892000000';
+    downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'modele_eleves.csv');
+}
+function downloadBlob(blob, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/* ============================================================
+   IMPORT IA (Gemini)
+   ============================================================ */
+function saveGeminiKey() {
+    const k = document.getElementById('gemini-key-input').value.trim();
+    localStorage.setItem(STORAGE_KEYS.geminiKey, k);
+    showNotification('Clé Gemini enregistrée.', 'success');
+}
+function loadGeminiKey() {
+    const k = localStorage.getItem(STORAGE_KEYS.geminiKey) || '';
+    const el = document.getElementById('gemini-key-input');
+    if (el) el.value = k;
+}
+function handleAIFile(ev) {
+    const f = ev.target.files[0];
+    if (!f) return;
+    if (f.size > 10 * 1024 * 1024) return showNotification('Fichier trop volumineux (max 10 Mo).', 'error');
+    document.getElementById('ai-status').textContent = 'Fichier prêt : ' + f.name;
+    document.getElementById('ai-extract-btn').disabled = false;
+}
+async function extractWithAI() {
+    const file = document.getElementById('ai-file-input').files[0];
+    const key = document.getElementById('gemini-key-input').value.trim();
+    if (!file || !key) return showNotification('Sélectionnez un fichier et une clé API.', 'warning');
+    document.getElementById('ai-status').textContent = 'Analyse en cours...';
+    document.getElementById('ai-extract-btn').disabled = true;
+
+    const reader = new FileReader();
+    reader.onload = async () => {
+        const base64 = reader.result.split(',')[1];
+        const mime = file.type || 'application/pdf';
+        const prompt = `Extrait la liste des élèves du document. Retourne UNIQUEMENT un tableau JSON valide (aucun texte autour) au format :
+[{"annee":"","ecole":"","classe":"","nom":"","contact":"","contactMere":"","contactPere":""}]
+Si une information est absente, laisse la chaîne vide.`;
+        try {
+            const res = await fetch(GEMINI_ENDPOINT + '?key=' + key, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: base64 } }] }]
+                })
+            });
+            const data = await res.json();
+            const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+            const jsonMatch = text.match(/\[[\s\S]*\]/);
+            aiExtractedRows = jsonMatch ? JSON.parse(jsonMatch[0]) : [];
+            aiRenderTable();
+            document.getElementById('ai-status').textContent = aiExtractedRows.length + ' élève(s) détecté(s).';
+            document.getElementById('ai-add-row').disabled = false;
+            document.getElementById('ai-validate').disabled = aiExtractedRows.length === 0;
+        } catch (e) {
+            document.getElementById('ai-status').textContent = 'Erreur : ' + e.message;
+            showNotification('Erreur IA : ' + e.message, 'error');
+        }
+        document.getElementById('ai-extract-btn').disabled = false;
+    };
+    reader.readAsDataURL(file);
+}
+function aiAddRow() {
+    aiExtractedRows.push({ annee:'', ecole:'', classe:'', nom:'', contact:'', contactMere:'', contactPere:'' });
+    aiRenderTable();
+}
+function aiRenderTable() {
+    document.getElementById('ai-results-empty').classList.add('hidden');
+    document.getElementById('ai-results-table').classList.remove('hidden');
+    const tbody = document.getElementById('ai-results-tbody');
+    tbody.innerHTML = aiExtractedRows.map((r, i) => `
+        <tr>
+            ${['annee','ecole','classe','nom','contact','contactMere','contactPere'].map(k =>
+                `<td><input value="${escapeHtml(r[k]||'')}" oninput="aiExtractedRows[${i}]['${k}']=this.value" style="width:100%;border:1px solid #e2e8f0;border-radius:0.375rem;padding:0.25rem;"></td>`
+            ).join('')}
+            <td style="text-align:right;"><button class="btn-icon btn-delete" onclick="aiExtractedRows.splice(${i},1);aiRenderTable();">🗑️</button></td>
+        </tr>`).join('');
+}
+function aiValidateImport() {
+    if (!aiExtractedRows.length) return;
+    aiExtractedRows.forEach(r => {
+        students.push({
+            id: uid(),
+            annee: r.annee || '', ecole: r.ecole || '', classe: r.classe || '', nom: r.nom || '',
+            contact: r.contact || '', contactMere: r.contactMere || '', contactPere: r.contactPere || '',
+            createdAt: new Date().toISOString(),
+            createdBy: currentUser ? currentUser.uid : null,
+            createdByName: currentUser ? currentUser.fullname : null
+        });
+    });
+    saveStudents();
+    renderStudents();
+    renderDashboard();
+    const n = aiExtractedRows.length;
+    aiExtractedRows = [];
+    document.getElementById('ai-results-table').classList.add('hidden');
+    document.getElementById('ai-results-empty').classList.remove('hidden');
+    document.getElementById('ai-add-row').disabled = true;
+    document.getElementById('ai-validate').disabled = true;
+    showNotification(n + ' élève(s) importé(s) via IA.', 'success');
+}
+
+/* ============================================================
+   SAUVEGARDE LOCALE (File System Access API)
+   ============================================================ */
+function updateLocalBadge() {
+    const badge = document.getElementById('local-badge');
+    const txt = document.getElementById('local-text');
+    if (!badge) return;
+    badge.classList.remove('synced','pending','error');
+    if (localBackupEnabled && localDirHandle) { badge.classList.add('synced'); txt.textContent = '💾 Local: actif'; }
+    else { txt.textContent = '💾 Local: inactif'; }
+}
+async function initLocalBackupFromCache() {
+    const cached = JSON.parse(localStorage.getItem(STORAGE_KEYS.localBackup) || 'null');
+    if (cached && cached.enabled) {
+        localBackupEnabled = true;
+        localLastSaveAt = cached.lastSaveAt || null;
+        updateLocalBadge();
+        document.getElementById('localFolderInfo').textContent = 'Sauvegarde active (dossier : ' + (cached.folderName || '—') + '). Re-sélectionnez le dossier si demandé.';
+        document.getElementById('localLastSave').textContent = localLastSaveAt ? 'Dernière sauvegarde : ' + formatDateTime(localLastSaveAt) : '';
+    }
+}
+async function chooseLocalFolder() {
+    if (!window.showDirectoryPicker) return showNotification('Navigateur non supporté (Chrome/Edge requis).', 'error');
+    try {
+        localDirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+        localBackupEnabled = true;
+        localStorage.setItem(STORAGE_KEYS.localBackup, JSON.stringify({ enabled: true, folderName: localDirHandle.name }));
+        document.getElementById('localFolderInfo').textContent = 'Dossier : ' + localDirHandle.name;
+        updateLocalBadge();
+        await saveToLocalFolder();
+        showNotification('Dossier de sauvegarde configuré.', 'success');
+    } catch (e) { if (e.name !== 'AbortError') showNotification('Erreur : ' + e.message, 'error'); }
+}
+async function saveToLocalFolder() {
+    if (!localDirHandle) return;
+    try {
+        const fileHandle = await localDirHandle.getFileHandle('sauvegarde_scolaire.json', { create: true });
+        const writable = await fileHandle.createWritable();
+        await writable.write(JSON.stringify({ students, schools, rdvs, users, savedAt: new Date().toISOString() }, null, 2));
+        await writable.close();
+        localLastSaveAt = new Date().toISOString();
+        document.getElementById('localLastSave').textContent = 'Dernière sauvegarde : ' + formatDateTime(localLastSaveAt);
+        updateLocalBadge();
+    } catch (e) { console.warn(e); }
+}
+async function syncNowLocal() {
+    if (!localDirHandle) return chooseLocalFolder();
+    await saveToLocalFolder();
+    showNotification('Sauvegarde effectuée.', 'success');
+}
+function disableLocalBackup() {
+    localBackupEnabled = false;
+    localDirHandle = null;
+    localStorage.removeItem(STORAGE_KEYS.localBackup);
+    updateLocalBadge();
+    document.getElementById('localFolderInfo').textContent = 'Sauvegarde désactivée.';
+    showNotification('Sauvegarde locale désactivée.', 'info');
+}
+
+/* ============================================================
+   DÉMARRAGE
+   ============================================================ */
+window.addEventListener('DOMContentLoaded', () => {
+    init();
+    renderUsers();
+});
+</script>
+</body>
+</html>
